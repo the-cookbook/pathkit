@@ -43,6 +43,7 @@ assertEqual(
   matchUser('/users/42'),
   {
     match: true,
+    path: '/users/42',
     params: {
       id: '42',
     },
@@ -68,6 +69,48 @@ assertEqual(
   'match() should reject invalid int route',
 );
 
+const emptyRequiredParams: [string, Parameters<ReturnType<typeof compile>>[0], string][] = [
+  ['/u/{id}/edit', { id: '' }, 'id'],
+  ['/users/{id}', { id: '' }, 'id'],
+  ['/users/{id:int}', { id: '' }, 'id'],
+  ['/files/{*path}', { path: [] }, 'path'],
+];
+
+for (const [route, params, name] of emptyRequiredParams) {
+  assertThrows(
+    () => {
+      compile(route)(params);
+    },
+    `[Compile] Missing required parameter: ${name}`,
+    `compile() should reject an empty required parameter for ${route}`,
+  );
+}
+
+assertEqual(
+  compile('/search/{term?}')({ term: '' }),
+  '/search',
+  'compile() should keep accepting an empty optional parameter',
+);
+
+assertEqual(toUser({ id: 0 }), '/users/0', 'compile() should keep zero as a value');
+
+assertThrows(
+  () => {
+    match('/users/{id:int}', { strict: true })('/users/abc');
+  },
+  `[Constraint] Parameter "id" must be a number, instead got 'string'`,
+  'match() should throw constraint errors only in strict mode',
+);
+
+assertEqual(
+  match('/users/{id:int}', { strict: true })('/users'),
+  {
+    match: false,
+    params: null,
+  },
+  'match() should return a failed match when the required parameter is absent',
+);
+
 const toProductsPrice = compile('/products/{price:decimal}');
 
 assertEqual(
@@ -82,6 +125,7 @@ assertEqual(
   matchProducts('/products/29'),
   {
     match: true,
+    path: '/products/29',
     params: {
       price: '29',
     },
@@ -93,6 +137,7 @@ assertEqual(
   matchProducts('/products/9.99'),
   {
     match: true,
+    path: '/products/9.99',
     params: {
       price: '9.99',
     },
@@ -125,6 +170,7 @@ assertEqual(
   matchFile('/files/users/john/avatar.png'),
   {
     match: true,
+    path: '/files/users/john/avatar.png',
     params: {
       path: 'users/john/avatar.png',
     },
@@ -152,6 +198,7 @@ assertEqual(
   matchCustomDelimiter('.users.42'),
   {
     match: true,
+    path: '.users.42',
     params: {
       id: '42',
     },
@@ -160,7 +207,7 @@ assertEqual(
 );
 
 const slug = createConstraint({
-  parse: (paramName, value, params) => {
+  parse: (paramName, value) => {
     if (typeof value !== 'string') {
       throw new Error(`Parameter "${paramName}" must be a string`);
     }
@@ -182,6 +229,7 @@ assertEqual(
   matchPost('/posts/hello-world'),
   {
     match: true,
+    path: '/posts/hello-world',
     params: {
       slug: 'hello-world',
     },
