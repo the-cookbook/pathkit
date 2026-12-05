@@ -741,6 +741,19 @@ describe('match', () => {
     expectFailure('/users/{id:int}', '/users/123');
   });
 
+  it.each([
+    { pattern: '/u/{id}/edit', path: '/u/edit' },
+    { pattern: '/users/{id}', path: '/users' },
+    { pattern: '/users/{id:int}', path: '/users' },
+    { pattern: '/files/{*path}', path: '/files' },
+  ])(
+    'should return failed match instead of throwing when the required parameter of $pattern is absent from $path',
+    ({ pattern, path }) => {
+      expect(match(pattern)(path)).toEqual({ match: false, params: null });
+      expect(match(pattern, { strict: true })(path)).toEqual({ match: false, params: null });
+    },
+  );
+
   it('should not match when constraint is not registered', () => {
     expectFailure('/users/{id:notRegistered}', '/users/abc');
   });

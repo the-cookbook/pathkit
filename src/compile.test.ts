@@ -25,6 +25,51 @@ describe('compile()', () => {
     expect(() => compile('/{hello}')({ hello: null })).toThrow('Missing required parameter: hello');
   });
 
+  it.each([
+    { pattern: '/u/{id}/edit', params: { id: '' }, name: 'id' },
+    { pattern: '/users/{id}', params: { id: '' }, name: 'id' },
+    { pattern: '/users/{id:int}', params: { id: '' }, name: 'id' },
+    { pattern: '/users/{id:range(0,10)}', params: { id: '' }, name: 'id' },
+    { pattern: '/users/{id}', params: { id: [] }, name: 'id' },
+    { pattern: '/users/{id}', params: { id: [''] }, name: 'id' },
+    { pattern: '/files/{*path}', params: { path: [] }, name: 'path' },
+    { pattern: '/files/{*path}', params: { path: '' }, name: 'path' },
+    { pattern: '.tags.{*path}', params: { path: [] }, options: { delimiter: '.' }, name: 'path' },
+    { pattern: '/users/{id}', params: { id: '' }, options: { prune: false }, name: 'id' },
+    { pattern: '/files/{*path}', params: { path: [] }, options: { prune: false }, name: 'path' },
+  ] satisfies {
+    pattern: string;
+    params: Record<string, TypeOrArray<string>>;
+    options?: CompileOptions;
+    name: string;
+  }[])(
+    'should throw error when required parameter of $pattern is empty ($params)',
+    ({ pattern, params, options, name }) => {
+      expect(() => compile(pattern, options)(params)).toThrow(
+        `[Compile] Missing required parameter: ${name}`,
+      );
+    },
+  );
+
+  it.each([
+    { pattern: '/products/{id}', params: { id: 0 }, expects: '/products/0' },
+    { pattern: '/products/{id:int}', params: { id: 0 }, expects: '/products/0' },
+    { pattern: '/products/{id}', params: { id: '0' }, expects: '/products/0' },
+    { pattern: '/products/{id}', params: { id: ' ' }, expects: '/products/ ' },
+    { pattern: '/feature/{enabled}', params: { enabled: false }, expects: '/feature/false' },
+    { pattern: '/files/{*path}', params: { path: [0] }, expects: '/files/0' },
+    { pattern: '/files/{*path}', params: { path: [false] }, expects: '/files/false' },
+  ] satisfies {
+    pattern: string;
+    params: Record<string, TypeOrArray<string | number | boolean>>;
+    expects: string;
+  }[])(
+    'should keep falsy but non-empty value of $pattern ($params)',
+    ({ pattern, params, expects }) => {
+      expect(compile(pattern)(params)).toEqual(expects);
+    },
+  );
+
   it('should throw error wrong data type non wildcard parameter', () => {
     // @ts-expect-error: wrong type usage for test assertion purpose
     expect(() => compile('/{name}')({ name: Symbol('foo') })).toThrow(
@@ -140,6 +185,36 @@ describe('compile()', () => {
 
   it('should skip optional parameter when value is null', () => {
     expect(compile('/articles/{slug?}')({ slug: null })).toEqual('/articles');
+  });
+
+  it.each([
+    { pattern: '/articles/{slug?}', params: { slug: '' }, expects: '/articles' },
+    { pattern: '/articles/{slug?}', params: { slug: [] }, expects: '/articles' },
+    { pattern: '/articles/{slug?}/edit', params: { slug: '' }, expects: '/articles/edit' },
+    { pattern: '/files/{*path?}', params: { path: [] }, expects: '/files' },
+    { pattern: '/page/{number:int?}', params: { number: '' }, expects: '/page' },
+    {
+      pattern: '/articles/{slug?}/edit',
+      params: { slug: '' },
+      options: { prune: false },
+      expects: '/articles//edit',
+    },
+  ] satisfies {
+    pattern: string;
+    params: Record<string, TypeOrArray<string>>;
+    options?: CompileOptions;
+    expects: string;
+  }[])(
+    'should keep compiling optional parameter of $pattern when value is empty ($params)',
+    ({ pattern, params, options, expects }) => {
+      expect(compile(pattern, options)(params)).toEqual(expects);
+    },
+  );
+
+  it('should keep validating constraints of an empty optional parameter', () => {
+    expect(() => compile('/page/{number:decimal?}')({ number: '' })).toThrow(
+      'Parameter "number" must be a decimal number',
+    );
   });
 
   it('should join wildcard array values with default delimiter', () => {

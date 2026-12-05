@@ -1890,6 +1890,8 @@ All validation and parsing errors use standard `Error` instances with descriptiv
 
 `compile()` throws when required params are missing or provided params do not satisfy constraints.
 
+A required param is missing when its value is `null`, `undefined`, `''` or an array that joins to `''` (such as `[]`).
+
 ```txt
 [Compile] Missing required parameter: id
 ```

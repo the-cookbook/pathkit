@@ -55,7 +55,7 @@ const compile: CompileMethod = (route, options = {}) => {
 
         const paramValue = is.array(rawParamValue) ? rawParamValue.join(delimiter) : rawParamValue;
 
-        if (is.nullish(paramValue)) {
+        if (is.nullish(paramValue) || (paramValue === '' && !segment.optional)) {
           if (segment.optional) {
             continue;
           }
