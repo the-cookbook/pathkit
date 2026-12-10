@@ -1,4 +1,5 @@
 import { is } from '../utils/is';
+import { PathKitError } from '../errors';
 import type { ConstraintValidation } from '../contracts';
 
 const maxlength: ConstraintValidation = (paramName, value, params) => {
@@ -7,28 +8,36 @@ const maxlength: ConstraintValidation = (paramName, value, params) => {
   const maxLength = +params;
 
   if (is.nullish(value) || value.toString().length > maxLength) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Parameter "${paramName}" must have max legth of ${maxLength.toString()} chars, instead got '${String(value).length.toString()}'`,
+      'constraint-violation',
+      paramName,
     );
   }
 };
 
 maxlength.verify = (paramName, params) => {
   if (!params) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Constraint 'maxlength' declared for '${paramName}' parameter requires a max length value`,
+      'invalid-constraint',
+      paramName,
     );
   }
 
   if (!/^-?\d+$/.test(params)) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Constraint 'maxlength' declared for '${paramName}' parameter requires an integer value`,
+      'invalid-constraint',
+      paramName,
     );
   }
 
   if (+params <= 0) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Parameter "${paramName}" requires a value greather or equal to 1`,
+      'invalid-constraint',
+      paramName,
     );
   }
 };

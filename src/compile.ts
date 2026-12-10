@@ -1,28 +1,38 @@
 import tokenize from './tokenize';
 import validateConstraints from './validate-constraints';
+import { PathKitError } from './errors';
+import { createConstraintResolver } from './utils/get-constraint';
 import { isLiteralToken, isParameterToken } from './utils/segment-filters';
 import { is } from './utils/is';
 import { typeOf } from './utils/type-of';
 import escapeRegex from './utils/escape-regex';
-import type { TypeOrArray } from './contracts';
+import type { ConstraintOptions, TypeOrArray } from './contracts';
 
 interface CompileOptions {
   delimiter?: string;
   prune?: 'all' | 'trailing' | 'duplication' | false;
 }
 
+type EncodeParam = (value: string) => string;
+
+interface EncodeOptions {
+  encode?: boolean | EncodeParam;
+}
+
+type CompileParamValue = TypeOrArray<string | number | boolean>;
+
 type CompileMethod = (
   route: string,
-  options?: CompileOptions,
-) => (params?: Record<string, TypeOrArray<string | number | boolean> | undefined | null>) => string;
+  options?: CompileOptions & EncodeOptions & ConstraintOptions,
+) => (params?: Record<string, CompileParamValue | undefined | null>) => string;
 
-const defaultOptions: Required<CompileOptions> = {
+const defaultOptions: Required<CompileOptions & EncodeOptions> = {
   delimiter: '/',
   prune: 'all',
+  encode: false,
 };
 
-const buildPruneRegex = (options: Required<CompileOptions>): RegExp => {
-  const { delimiter, prune } = options;
+const buildPruneRegex = (delimiter: string, prune: Exclude<CompileOptions['prune'], false>) => {
   const escapedDelimiter = escapeRegex(delimiter);
 
   const behaviour: Exclude<CompileOptions['prune'], 'all'>[] =
@@ -41,9 +51,28 @@ const buildPruneRegex = (options: Required<CompileOptions>): RegExp => {
   return new RegExp(pattern.join('|'), 'g');
 };
 
+const encodeParamValue = (
+  rawValue: CompileParamValue | undefined | null,
+  joinedValue: string | number | boolean,
+  wildcard: boolean,
+  delimiter: string,
+  encodeValue: EncodeParam,
+): string => {
+  if (!wildcard) {
+    return encodeValue(String(joinedValue));
+  }
+
+  const parts = is.array(rawValue) ? rawValue : String(rawValue).split(delimiter);
+
+  return parts.map((part) => encodeValue(String(part))).join(delimiter);
+};
+
 const compile: CompileMethod = (route, options = {}) => {
-  const { delimiter, prune } = { ...defaultOptions, ...options };
+  const { delimiter, prune, encode, constraints } = { ...defaultOptions, ...options };
   const segments = tokenize(route);
+  const pruneRegex = prune ? buildPruneRegex(delimiter, prune) : undefined;
+  const encodeValue = encode === true ? encodeURIComponent : encode || undefined;
+  const resolveConstraint = createConstraintResolver(constraints);
 
   return (params = {}) => {
     let compiledRoute = '';
@@ -60,21 +89,29 @@ const compile: CompileMethod = (route, options = {}) => {
             continue;
           }
 
-          throw new Error(`[Compile] Missing required parameter: ${paramName}`);
+          throw new PathKitError(
+            `[Compile] Missing required parameter: ${paramName}`,
+            'missing-param',
+            paramName,
+          );
         }
 
         if (!is.string(paramValue) && !is.number(paramValue) && !is.bool(paramValue)) {
-          throw new Error(
+          throw new PathKitError(
             `[Compile] Parameter '${paramName}' value must be a string, number or boolean,` +
               ` instead received: '${String(paramValue)}' (${typeOf(paramValue)}).`,
+            'invalid-param',
+            paramName,
           );
         }
 
         if (segment.constraints.length) {
-          validateConstraints(paramName, paramValue, segment.constraints);
+          validateConstraints(paramName, paramValue, segment.constraints, resolveConstraint);
         }
 
-        compiledRoute += String(paramValue);
+        compiledRoute += encodeValue
+          ? encodeParamValue(rawParamValue, paramValue, segment.wildcard, delimiter, encodeValue)
+          : String(paramValue);
 
         continue;
       }
@@ -90,13 +127,13 @@ const compile: CompileMethod = (route, options = {}) => {
       }
     }
 
-    if (prune) {
-      compiledRoute = compiledRoute.replace(buildPruneRegex({ delimiter, prune }), '');
+    if (pruneRegex) {
+      compiledRoute = compiledRoute.replace(pruneRegex, '');
     }
 
     return compiledRoute;
   };
 };
 
-export type { CompileOptions };
+export type { CompileOptions, EncodeOptions, EncodeParam };
 export default compile;

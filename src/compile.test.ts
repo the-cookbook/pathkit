@@ -1,4 +1,6 @@
 import compile, { type CompileOptions } from './compile';
+import match from './match';
+import { createConstraint, hasConstraint } from './constraints/registry';
 import type { TypeOrArray } from './contracts';
 
 describe('compile()', () => {
@@ -292,6 +294,117 @@ describe('compile()', () => {
     it('should prune all duplicated and trailing custom delimiters', () => {
       expect(compile('.{lang?}.foo.{section?}.', { delimiter: '.', prune: 'all' })()).toEqual(
         '.foo',
+      );
+    });
+
+    it('should prune consistently across repeated calls', () => {
+      const toRoute = compile('/{lang?}/foo/{section?}/');
+
+      expect(toRoute()).toEqual('/foo');
+      expect(toRoute({ lang: 'en' })).toEqual('/en/foo');
+      expect(toRoute({ section: 'a' })).toEqual('/foo/a');
+      expect(toRoute()).toEqual('/foo');
+    });
+  });
+
+  describe('encode option', () => {
+    it('should not encode by default', () => {
+      expect(compile('/users/{id}')({ id: 'a b/c?d#e' })).toEqual('/users/a b/c?d#e');
+      expect(compile('/users/{id}', { encode: false })({ id: 'a b' })).toEqual('/users/a b');
+    });
+
+    it('should encode values with encodeURIComponent when encode is true', () => {
+      expect(compile('/users/{id}', { encode: true })({ id: 'a b/c?d#e' })).toEqual(
+        '/users/a%20b%2Fc%3Fd%23e',
+      );
+    });
+
+    it('should encode wildcard strings per segment and keep delimiters', () => {
+      expect(compile('/files/{*path}', { encode: true })({ path: 'my docs/a?b.txt' })).toEqual(
+        '/files/my%20docs/a%3Fb.txt',
+      );
+    });
+
+    it('should encode wildcard array items individually', () => {
+      expect(compile('/files/{*path}', { encode: true })({ path: ['a/b', 'c d'] })).toEqual(
+        '/files/a%2Fb/c%20d',
+      );
+    });
+
+    it('should encode wildcard segments around a custom delimiter', () => {
+      expect(
+        compile('.tags.{*path}', { delimiter: '.', encode: true })({ path: ['a b', 'c'] }),
+      ).toEqual('.tags.a%20b.c');
+    });
+
+    it('should accept a custom encoder', () => {
+      const encode = vi.fn((value: string) => value.toUpperCase());
+
+      expect(compile('/{a}/{b}/{c}', { encode })({ a: 'x', b: 1, c: true })).toEqual('/X/1/TRUE');
+      expect(encode.mock.calls).toEqual([['x'], ['1'], ['true']]);
+    });
+
+    it('should validate constraints against the unencoded value', () => {
+      expect(compile('/s/{slug:maxlength(3)}', { encode: true })({ slug: 'a b' })).toEqual(
+        '/s/a%20b',
+      );
+    });
+
+    it('should skip omitted optional parameters', () => {
+      expect(compile('/search/{term?}', { encode: true })({})).toEqual('/search');
+    });
+
+    it('should round-trip with match decode', () => {
+      const params = { id: 'a b/c', path: ['x y', 'z?'] };
+      const path = compile('/u/{id}/{*path}', { encode: true })(params);
+
+      expect(path).toEqual('/u/a%20b%2Fc/x%20y/z%3F');
+      expect(
+        match('/u/{id}/{*path}', { decode: true, wildcardFormat: 'array' })(path),
+      ).toMatchObject({ match: true, params });
+    });
+  });
+
+  describe('constraints option', () => {
+    const even = createConstraint({
+      parse: (paramName, value) => {
+        if (Number(value) % 2) {
+          throw new Error(`${paramName} must be even`);
+        }
+      },
+      verify: () => undefined,
+      toRegExp: () => '\\d+',
+    });
+
+    it('should resolve scoped constraints without registering them', () => {
+      const toPage = compile('/page/{n:even}', { constraints: { even } });
+
+      expect(toPage({ n: 2 })).toEqual('/page/2');
+      expect(() => toPage({ n: 3 })).toThrow('n must be even');
+      expect(hasConstraint('even')).toBe(false);
+    });
+
+    it('should prefer scoped constraints over registered ones', () => {
+      const lenient = createConstraint({
+        parse: () => undefined,
+        verify: () => undefined,
+        toRegExp: () => '',
+      });
+
+      expect(compile('/{id:int}', { constraints: { int: lenient } })({ id: 'abc' })).toEqual(
+        '/abc',
+      );
+    });
+
+    it('should fall back to registered constraints', () => {
+      expect(() => compile('/{id:int}', { constraints: { even } })({ id: 'abc' })).toThrow(
+        /must be a number/,
+      );
+    });
+
+    it('should ignore inherited object keys', () => {
+      expect(() => compile('/{id:toString}', { constraints: {} })({ id: 'x' })).toThrow(
+        'Unknown constraint type: toString',
       );
     });
   });

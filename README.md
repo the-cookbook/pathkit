@@ -57,6 +57,8 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [Compile Options](#compile-options)
     - [delimiter](#delimiter)
     - [prune](#prune)
+    - [encode](#encode)
+    - [constraints](#constraints-2)
   - [match()](#match)
     - [Signature](#signature-1)
     - [Example](#example-1)
@@ -73,6 +75,7 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
     - [end](#end)
     - [wildcardFormat](#wildcardformat)
     - [decode](#decode)
+    - [constraints](#constraints-3)
   - [tokenize()](#tokenize)
     - [Signature](#signature-2)
     - [Example](#example-2)
@@ -98,15 +101,19 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [hasConstraint()](#hasconstraint)
   - [getConstraint()](#getconstraint)
   - [resetConstraints()](#resetconstraints)
+  - [Scoped Constraints](#scoped-constraints)
 - [TypeScript](#typescript)
   - [Route Segments](#route-segments)
-  - [Constraints](#constraints-2)
+  - [Constraints](#constraints-4)
+  - [Compile Options](#compile-options-1)
+  - [Errors](#errors)
   - [Match Results](#match-results)
 - [Module Imports](#module-imports)
   - [Root Import](#root-import)
   - [Constraint Namespace](#constraint-namespace)
   - [Deep Imports](#deep-imports)
 - [Error Handling](#error-handling)
+  - [Error Codes](#error-codes)
 - [Examples](#examples)
 - [Design Goals](#design-goals)
 - [License](#license)
@@ -172,6 +179,7 @@ The goal is to provide a powerful and expressive route syntax for JavaScript and
 | Prefix matching                    | Yes               | Yes                             |
 | Case-sensitive matching option     | Yes               | Yes                             |
 | Consumed match path                | Yes               | Yes                             |
+| Parameter encoding on compile      | Opt-in            | Yes (default)                   |
 | Parameter type enforcement         | Yes               | No                              |
 | Strict match validation            | Yes               | No                              |
 | TypeScript-first API               | Yes               | Partial                         |
@@ -199,6 +207,9 @@ The goal is to provide a powerful and expressive route syntax for JavaScript and
 - Small runtime footprint
 - Runtime-safe route validation
 - Extensible constraint registry
+- Scoped, per-route constraints
+- Opt-in parameter encoding
+- Machine-readable error codes
 - Functional API
 - Framework agnostic
 - SSR compatible
@@ -274,6 +285,16 @@ interface CompileOptions {
   prune?: 'all' | 'duplication' | 'trailing' | false;
 }
 
+type EncodeParam = (value: string) => string;
+
+interface EncodeOptions {
+  encode?: boolean | EncodeParam;
+}
+
+interface ConstraintOptions {
+  constraints?: Readonly<Record<string, ConstraintValidation>>;
+}
+
 type TypeOrArray<T> = T | T[];
 
 interface CompileParams {
@@ -282,7 +303,7 @@ interface CompileParams {
 
 declare const compile: (
   route: string,
-  options?: CompileOptions,
+  options?: CompileOptions & EncodeOptions & ConstraintOptions,
 ) => (params?: CompileParams) => string;
 ```
 
@@ -446,6 +467,97 @@ compile('/hello//world/', {
 
 ---
 
+## encode
+
+Controls whether parameter values are encoded before they are inserted into the route.
+
+Default:
+
+```ts
+encode: false;
+```
+
+By default, values are inserted as-is:
+
+```ts
+compile('/users/{id}')({ id: 'john doe/admin' });
+
+// /users/john doe/admin
+```
+
+Use `encode: true` to encode values with `encodeURIComponent`. This keeps reserved characters such as `/`, `?` and `#` inside a parameter from changing the route:
+
+```ts
+compile('/users/{id}', {
+  encode: true,
+})({ id: 'john doe/admin' });
+
+// /users/john%20doe%2Fadmin
+```
+
+Wildcard values are encoded segment by segment, so delimiters between segments are kept. Array items are encoded individually, so a delimiter inside an item is encoded:
+
+```ts
+const toFile = compile('/files/{*path}', { encode: true });
+
+toFile({ path: 'my docs/report.pdf' });
+
+// /files/my%20docs/report.pdf
+
+toFile({ path: ['a/b', 'c d'] });
+
+// /files/a%2Fb/c%20d
+```
+
+Use a custom encoder function for framework-specific behavior:
+
+```ts
+compile('/tags/{tag}', {
+  encode: (value) => value.toLowerCase().replaceAll(' ', '-'),
+})({ tag: 'Hello World' });
+
+// /tags/hello-world
+```
+
+Notes:
+
+- Constraints validate the original, unencoded value.
+- Numbers and booleans are converted to strings before encoding.
+- `encode: true` pairs with the `match()` [`decode: true`](#decode) option, so `compile` and `match` round-trip.
+- `encodeURIComponent` does not encode `.`, so pass a custom encoder when a custom `delimiter` such as `'.'` must not appear inside a value.
+
+---
+
+## constraints
+
+Provides constraints for this compiled route only, without registering them globally.
+
+```ts
+import { compile, createConstraint } from '@cookbook/pathkit';
+
+const even = createConstraint({
+  parse: (paramName, value) => {
+    if (Number(value) % 2) {
+      throw new Error(`Parameter "${paramName}" must be even`);
+    }
+  },
+  verify: () => {},
+  toRegExp: () => '\\d+',
+});
+
+const toPage = compile('/page/{n:even}', {
+  constraints: { even },
+});
+
+toPage({ n: 2 });
+
+// /page/2
+```
+
+See [Scoped Constraints](#scoped-constraints).
+
+---
+
 # match()
 
 Matches a route pattern against a path.
@@ -473,6 +585,10 @@ interface MatchOptions {
   decode?: boolean | DecodeParam;
 }
 
+interface ConstraintOptions {
+  constraints?: Readonly<Record<string, ConstraintValidation>>;
+}
+
 type MatchedParam = Record<string, string | string[] | undefined>;
 
 type MatchResult =
@@ -486,7 +602,10 @@ type MatchResult =
       params: null;
     };
 
-declare const match: (route: string, options?: MatchOptions) => (path: string) => MatchResult;
+declare const match: (
+  route: string,
+  options?: MatchOptions & ConstraintOptions,
+) => (path: string) => MatchResult;
 ```
 
 ## Example
@@ -989,7 +1108,7 @@ Returns:
 ```ts
 {
   match: true,
-  path: '/hello/John%Doe',
+  path: '/hello/John%20Doe',
   params: {
     name: 'John%20Doe',
   },
@@ -1058,6 +1177,26 @@ Returns:
 ```
 
 Decode errors are thrown and are not converted into failed matches, even when `strict` is disabled.
+
+To build paths that decode back to the same values, use the `compile()` [`encode: true`](#encode) option.
+
+---
+
+## constraints
+
+Provides constraints for this matcher only, without registering them globally. They are used both for the generated regular expression and for value validation.
+
+```ts
+const matcher = match('/page/{n:even}', {
+  constraints: { even },
+});
+
+matcher('/page/2');
+
+// { match: true, path: '/page/2', params: { n: '2' } }
+```
+
+See [Scoped Constraints](#scoped-constraints).
 
 ---
 
@@ -1133,8 +1272,10 @@ Validates route patterns before runtime usage.
 ## Signature
 
 ```ts
-declare const validateRoute: (route: string) => void;
+declare const validateRoute: (route: string, options?: ConstraintOptions) => void;
 ```
+
+Pass `constraints` to validate routes that use [scoped constraints](#scoped-constraints).
 
 ## Example
 
@@ -1823,6 +1964,30 @@ declare const resetConstraints: () => void;
 
 ---
 
+## Scoped Constraints
+
+`compile()`, `match()` and `validateRoute()` accept a `constraints` option. Scoped constraints apply only to that call and never touch the global registry, so two modules can use the same constraint name with different rules.
+
+```ts
+import { compile, match, validateRoute } from '@cookbook/pathkit';
+
+const constraints = { slug };
+
+validateRoute('/posts/{slug:slug}', { constraints });
+
+const matchPost = match('/posts/{slug:slug}', { constraints });
+const toPost = compile('/posts/{slug:slug}', { constraints });
+```
+
+Resolution order:
+
+1. Scoped constraints passed in `constraints`.
+2. Constraints in the global registry, including built-ins.
+
+A scoped constraint with the same name as a registered one takes precedence for that call only.
+
+---
+
 # TypeScript
 
 ## Route Segments
@@ -1836,7 +2001,28 @@ import type { RouteSegment, LiteralSegment, ParameterSegment } from '@cookbook/p
 ## Constraints
 
 ```ts
-import type { Constraint, ConstraintValidation } from '@cookbook/pathkit';
+import type {
+  Constraint,
+  ConstraintMap,
+  ConstraintOptions,
+  ConstraintValidation,
+} from '@cookbook/pathkit';
+```
+
+---
+
+## Compile Options
+
+```ts
+import type { CompileOptions, EncodeOptions, EncodeParam } from '@cookbook/pathkit';
+```
+
+---
+
+## Errors
+
+```ts
+import { PathKitError, type PathKitErrorCode } from '@cookbook/pathkit';
 ```
 
 ---
@@ -1884,7 +2070,34 @@ import compile from '@cookbook/pathkit/compile';
 
 # Error Handling
 
-All validation and parsing errors use standard `Error` instances with descriptive messages.
+All validation and parsing errors thrown by pathkit are `PathKitError` instances. `PathKitError` extends `Error`, keeps the same descriptive messages and adds a machine-readable `code` and, when known, the `param` name.
+
+```ts
+import { compile, PathKitError } from '@cookbook/pathkit';
+
+try {
+  compile('/users/{id}')({});
+} catch (error) {
+  if (error instanceof PathKitError && error.code === 'missing-param') {
+    console.log(error.param);
+    // id
+  }
+}
+```
+
+## Error Codes
+
+| Code                   | Thrown by                                               | Meaning                                                                                                   |
+| ---------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `invalid-pattern`      | `tokenize()`, `compile()`, `match()`, `validateRoute()` | The route pattern cannot be parsed.                                                                       |
+| `duplicate-param`      | `match()`                                               | A parameter name is declared more than once. Usually reported earlier as `invalid-pattern` by the parser. |
+| `unknown-constraint`   | `compile()`, `match()`, `validateRoute()`               | A constraint is neither scoped nor registered.                                                            |
+| `invalid-constraint`   | built-in constraints, `validateRoute()`                 | A constraint is declared with invalid parameters.                                                         |
+| `constraint-violation` | built-in constraints                                    | A parameter value does not satisfy a built-in constraint.                                                 |
+| `missing-param`        | `compile()`                                             | A required parameter is missing or empty.                                                                 |
+| `invalid-param`        | `compile()`                                             | A parameter value is not a string, number or boolean.                                                     |
+
+Errors thrown by custom constraints and decoders are passed through unchanged.
 
 ## compile()
 

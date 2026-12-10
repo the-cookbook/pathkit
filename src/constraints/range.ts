@@ -1,6 +1,7 @@
 import { is } from '../utils/is';
 import happen from '../utils/happen';
 
+import { PathKitError } from '../errors';
 import type { ConstraintValidation } from '../contracts';
 
 const range: ConstraintValidation = (paramName, value, params) => {
@@ -9,8 +10,10 @@ const range: ConstraintValidation = (paramName, value, params) => {
   const receivedValue = String(value);
 
   if (is.nullish(value) || Number.isNaN(Number(value))) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Parameter '${paramName}' expects numeric value, instead got '${receivedValue}'.`,
+      'constraint-violation',
+      paramName,
     );
   }
 
@@ -19,10 +22,12 @@ const range: ConstraintValidation = (paramName, value, params) => {
 
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
   if (!happen(parsedValue).between(min!, max!)) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Parameter "${paramName}" must be a number between ${String(min)} and ${String(
         max,
       )}, instead received "${receivedValue}"`,
+      'constraint-violation',
+      paramName,
     );
   }
 };
@@ -31,9 +36,11 @@ range.verify = (paramName, params) => {
   const interval = params.split(',');
 
   if (interval.length !== 2) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Constraint 'range' declared for '${paramName}' parameter` +
         ` expects expected 2 parameters, received ${!params.length ? '0' : String(interval.length)}`,
+      'invalid-constraint',
+      paramName,
     );
   }
 
@@ -43,9 +50,11 @@ range.verify = (paramName, params) => {
     return;
   }
 
-  throw new Error(
+  throw new PathKitError(
     `[Constraint] Constraint 'range' declared for '${paramName}' expects numeric parameters.` +
       ` Received: ${invalidParams.map((n) => `'${n}'`).join(', ')}.`,
+    'invalid-constraint',
+    paramName,
   );
 };
 

@@ -1,6 +1,7 @@
 import match from './match';
 import {
   createConstraint,
+  hasConstraint,
   registerConstraint,
   resetConstraints,
   unregisterConstraint,
@@ -1261,6 +1262,63 @@ describe('match', () => {
 
       expectSuccess('/users/{id:uuidish?}', '/users/a1b2c3d4', {
         id: 'a1b2c3d4',
+      });
+    });
+  });
+
+  describe('constraints option', () => {
+    const hex = createConstraint({
+      parse: (paramName, value) => {
+        if (!/^[0-9a-f]+$/i.test(String(value))) {
+          throw new Error(`${paramName} must be hex`);
+        }
+      },
+      verify: () => undefined,
+      toRegExp: () => '[0-9a-fA-F]+',
+    });
+
+    it('should resolve scoped constraints without registering them', () => {
+      const matcher = match('/color/{value:hex}', { constraints: { hex } });
+
+      expect(matcher('/color/ff00aa')).toMatchObject({ match: true, params: { value: 'ff00aa' } });
+      expect(matcher('/color/zz')).toEqual({ match: false, params: null });
+      expect(hasConstraint('hex')).toBe(false);
+    });
+
+    it('should use scoped constraints in strict mode', () => {
+      const matcher = match('/color/{value:hex}', { strict: true, constraints: { hex } });
+
+      expect(matcher('/color/ff')).toMatchObject({ match: true });
+      expect(() => matcher('/color/zz')).toThrow('value must be hex');
+    });
+
+    it('should prefer scoped constraints over registered ones', () => {
+      expect(match('/{id:int}', { constraints: { int: hex } })('/ff')).toMatchObject({
+        match: true,
+        params: { id: 'ff' },
+      });
+    });
+
+    it('should fall back to registered constraints', () => {
+      expect(match('/{id:int}', { constraints: { hex } })('/abc')).toEqual({
+        match: false,
+        params: null,
+      });
+    });
+
+    it('should keep scoped constraints isolated between matchers', () => {
+      const rejectAll = createConstraint({
+        parse: () => {
+          throw new Error('never');
+        },
+        verify: () => undefined,
+        toRegExp: () => '[0-9a-f]+',
+      });
+
+      expect(match('/{v:hex}', { constraints: { hex } })('/ff')).toMatchObject({ match: true });
+      expect(match('/{v:hex}', { constraints: { hex: rejectAll } })('/ff')).toEqual({
+        match: false,
+        params: null,
       });
     });
   });

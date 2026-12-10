@@ -53,7 +53,15 @@ interface ConstraintValidation {
 
 type MatchedParam = Record<string, string | string[] | null | undefined>;
 
+type ConstraintMap = Readonly<Record<string, ConstraintValidation>>;
+
+interface ConstraintOptions {
+  constraints?: ConstraintMap;
+}
+
 export type {
+  ConstraintMap,
+  ConstraintOptions,
   TypeOrArray,
   RouteSegment,
   LiteralSegment,

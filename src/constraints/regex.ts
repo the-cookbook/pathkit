@@ -1,5 +1,6 @@
 import { is } from '../utils/is';
 
+import { PathKitError } from '../errors';
 import type { ConstraintValidation } from '../contracts';
 
 const regex: ConstraintValidation = (paramName, value, params) => {
@@ -9,16 +10,20 @@ const regex: ConstraintValidation = (paramName, value, params) => {
   const regExp = new RegExp(`^(?:${source})$`);
 
   if (is.nullish(value) || !params.trim() || !regExp.test(String(value))) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Parameter "${paramName}" failed to match the regular expression ${params}'`,
+      'constraint-violation',
+      paramName,
     );
   }
 };
 
 regex.verify = (paramName, params) => {
   if (!params) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Constraint 'regex' declared for '${paramName}' expects a regular expression parameter.`,
+      'invalid-constraint',
+      paramName,
     );
   }
 };

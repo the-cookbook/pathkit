@@ -1,5 +1,6 @@
 import lexer from './lexer';
 import Parser from './parser';
+import { PathKitError } from './errors';
 import type { RouteSegment } from './contracts';
 
 const tokenize = (route: string): readonly RouteSegment[] => {
@@ -9,7 +10,10 @@ const tokenize = (route: string): readonly RouteSegment[] => {
   try {
     return parser.parseAST();
   } catch (e) {
-    throw new Error(`[Tokenize] Invalid route pattern: ${(e as Error).message}`);
+    throw new PathKitError(
+      `[Tokenize] Invalid route pattern: ${(e as Error).message}`,
+      'invalid-pattern',
+    );
   }
 };
 

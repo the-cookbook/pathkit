@@ -4,23 +4,50 @@ import * as contracts from './contracts';
 import * as constraintExports from './constraints';
 import * as index from './index';
 
-import type { CompileOptions as SourceCompileOptions } from './compile';
+import type {
+  CompileOptions as SourceCompileOptions,
+  EncodeOptions as SourceEncodeOptions,
+  EncodeParam as SourceEncodeParam,
+} from './compile';
 import type { MatchOptions as SourceMatchOptions } from './match';
+import { PathKitError as SourcePathKitError, type PathKitErrorCode as SourceCode } from './errors';
 
 import type {
   CompileOptions,
   Constraint,
+  ConstraintMap,
+  ConstraintOptions,
   ConstraintValidation,
+  EncodeOptions,
+  EncodeParam,
   LiteralSegment,
   MatchOptions,
   MatchedParam,
   ParameterSegment,
+  PathKitErrorCode,
   RouteSegment,
   Token,
   TokenType,
 } from './index';
 
 describe('index', () => {
+  it('should export PathKitError', () => {
+    expect(index.PathKitError).toBe(SourcePathKitError);
+    expectTypeOf<PathKitErrorCode>().toEqualTypeOf<SourceCode>();
+  });
+
+  it('should export encode and scoped constraint option types', () => {
+    expectTypeOf<EncodeOptions>().toEqualTypeOf<SourceEncodeOptions>();
+    expectTypeOf<EncodeParam>().toEqualTypeOf<SourceEncodeParam>();
+    expectTypeOf<ConstraintMap>().toEqualTypeOf<contracts.ConstraintMap>();
+    expectTypeOf<ConstraintOptions>().toEqualTypeOf<contracts.ConstraintOptions>();
+  });
+
+  it('should keep CompileOptions and MatchOptions free of the new options', () => {
+    expectTypeOf<keyof CompileOptions>().toEqualTypeOf<'delimiter' | 'prune'>();
+    expectTypeOf<MatchOptions>().not.toHaveProperty('constraints');
+  });
+
   it('should export compile', () => {
     expect(index.compile).toEqual(expect.any(Function));
   });

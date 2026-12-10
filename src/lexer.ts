@@ -1,4 +1,5 @@
 import { charToTokenType, tokenTypeCharList } from './utils/token';
+import { PathKitError } from './errors';
 import type { Token } from './contracts';
 
 const lexer = (route: string): Token[] => {
@@ -11,7 +12,10 @@ const lexer = (route: string): Token[] => {
     const char = route[i];
 
     if (!char) {
-      throw new Error(`[Lexer] Unexpected empty character at index ${String(i)}`);
+      throw new PathKitError(
+        `[Lexer] Unexpected empty character at index ${String(i)}`,
+        'invalid-pattern',
+      );
     }
 
     const match = charToTokenType[char];
@@ -31,8 +35,9 @@ const lexer = (route: string): Token[] => {
           break;
         }
 
-        throw new Error(
+        throw new PathKitError(
           `[Lexer] Unexpected end of input after escape character at index ${String(i + 1)}`,
+          'invalid-pattern',
         );
       }
 
@@ -65,10 +70,11 @@ const lexer = (route: string): Token[] => {
     if (i === iterationSafeguard) {
       const currentChar = route[i] ?? '';
 
-      throw new Error(
+      throw new PathKitError(
         `[Lexer] Infinite loop detected: index 'i' did not increment at position ${String(
           i,
         )}. Current character: '${currentChar}'`,
+        'invalid-pattern',
       );
     }
   }

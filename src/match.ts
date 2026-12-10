@@ -1,10 +1,11 @@
 import tokenize from './tokenize';
 import validateConstraints from './validate-constraints';
 import escapeRegex from './utils/escape-regex';
-import { getRegisteredConstraint } from './utils/get-constraint';
+import { PathKitError } from './errors';
+import { createConstraintResolver, type ConstraintResolver } from './utils/get-constraint';
 import { is } from './utils/is';
 import { isLiteralToken, isParameterToken } from './utils/segment-filters';
-import type { MatchedParam, ParameterSegment, RouteSegment } from './contracts';
+import type { ConstraintOptions, MatchedParam, ParameterSegment, RouteSegment } from './contracts';
 
 type WildcardFormat = 'string' | 'array';
 
@@ -80,18 +81,24 @@ const getDefaultParamPattern = (paramSegment: ParameterSegment, delimiter: strin
   return `[^${escapeRegex(delimiter)}]+`;
 };
 
-const getParamPattern = (paramSegment: ParameterSegment, options: ResolvedMatchOptions): string => {
+const getParamPattern = (
+  paramSegment: ParameterSegment,
+  options: ResolvedMatchOptions,
+  resolveConstraint: ConstraintResolver,
+): string => {
   if (!paramSegment.constraints.length) {
     return getDefaultParamPattern(paramSegment, options.delimiter);
   }
 
   for (const constraint of paramSegment.constraints) {
-    const validator = getRegisteredConstraint(constraint.type);
+    const validator = resolveConstraint(constraint.type);
 
     if (!validator) {
       if (options.strict) {
-        throw new Error(
+        throw new PathKitError(
           `[Match] Constraint '${constraint.type}' declared for '${paramSegment.name}' parameter is not registered.`,
+          'unknown-constraint',
+          paramSegment.name,
         );
       }
 
@@ -160,7 +167,11 @@ const getRegexEnding = (
 
 const assertUniqueParamName = (name: string, seenParamNames: Set<string>): void => {
   if (seenParamNames.has(name)) {
-    throw new Error(`[Match] Duplicate parameter name '${name}' is not allowed.`);
+    throw new PathKitError(
+      `[Match] Duplicate parameter name '${name}' is not allowed.`,
+      'duplicate-param',
+      name,
+    );
   }
 
   seenParamNames.add(name);
@@ -192,6 +203,7 @@ const buildOptionalParamPattern = (
 const buildRegexFromRoute = (
   segments: readonly RouteSegment[],
   options: ResolvedMatchOptions,
+  resolveConstraint: ConstraintResolver,
 ): CompiledRoute => {
   const regexParts: string[] = [];
   const params: CompiledParam[] = [];
@@ -201,7 +213,7 @@ const buildRegexFromRoute = (
   for (const [index, segment] of segments.entries()) {
     if (isParameterToken(segment)) {
       const paramName = segment.name;
-      const paramPattern = getParamPattern(segment, options);
+      const paramPattern = getParamPattern(segment, options, resolveConstraint);
 
       assertUniqueParamName(paramName, seenParamNames);
 
@@ -244,10 +256,11 @@ const buildRegexFromRoute = (
   };
 };
 
-const match = (route: string, options: MatchOptions = {}) => {
+const match = (route: string, options: MatchOptions & ConstraintOptions = {}) => {
   const resolvedOptions = resolveOptions(options);
+  const resolveConstraint = createConstraintResolver(options.constraints);
   const segments = tokenize(route);
-  const compiledRoute = buildRegexFromRoute(segments, resolvedOptions);
+  const compiledRoute = buildRegexFromRoute(segments, resolvedOptions, resolveConstraint);
 
   return (path: string): MatchResult => {
     const result = compiledRoute.pattern.exec(path);
@@ -273,7 +286,12 @@ const match = (route: string, options: MatchOptions = {}) => {
       const constraintValue = getConstraintValue(matchedValue, resolvedOptions.delimiter);
 
       try {
-        validateConstraints(compiledParam.name, constraintValue, compiledParam.segment.constraints);
+        validateConstraints(
+          compiledParam.name,
+          constraintValue,
+          compiledParam.segment.constraints,
+          resolveConstraint,
+        );
       } catch (error) {
         if (resolvedOptions.strict) {
           throw error;

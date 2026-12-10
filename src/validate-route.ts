@@ -1,21 +1,25 @@
 import tokenize from './tokenize';
-import type { ConstraintValidation } from './contracts';
-import { getRegisteredConstraint } from './utils/get-constraint';
+import { PathKitError } from './errors';
+import type { ConstraintOptions, ConstraintValidation } from './contracts';
+import { createConstraintResolver } from './utils/get-constraint';
 import { isParameterToken } from './utils/segment-filters';
 
-const validateRoute = (route: string): void => {
+const validateRoute = (route: string, options: ConstraintOptions = {}): void => {
   const segments = tokenize(route);
+  const resolveConstraint = createConstraintResolver(options.constraints);
   const paramSegments = segments
     .filter(isParameterToken)
     .filter(({ constraints }) => Boolean(constraints.length));
 
   for (const { name, constraints } of paramSegments) {
     for (const constraint of constraints) {
-      const validator: ConstraintValidation | undefined = getRegisteredConstraint(constraint.type);
+      const validator: ConstraintValidation | undefined = resolveConstraint(constraint.type);
 
       if (!validator) {
-        throw new Error(
+        throw new PathKitError(
           `[Constraint]: Unknown constraint type: "${constraint.type}" for route pattern "${route}"`,
+          'unknown-constraint',
+          name,
         );
       }
 
@@ -23,7 +27,11 @@ const validateRoute = (route: string): void => {
         validator.verify(name, constraint.params);
       } catch (e) {
         if (e instanceof Error) {
-          throw new Error(`${e.message}.\n Route: ${route}`);
+          throw new PathKitError(
+            `${e.message}.\n Route: ${route}`,
+            e instanceof PathKitError ? e.code : 'invalid-constraint',
+            name,
+          );
         }
 
         throw e;

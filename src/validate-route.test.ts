@@ -206,4 +206,41 @@ describe('validate-route', () => {
       }
     });
   });
+
+  describe('constraints option', () => {
+    const slug = createConstraint({
+      parse: () => undefined,
+      verify: (paramName, params) => {
+        if (params) {
+          throw new Error(`Constraint 'slug' on '${paramName}' takes no parameters`);
+        }
+      },
+      toRegExp: () => '[a-z0-9-]+',
+    });
+
+    it('should resolve scoped constraints without registering them', () => {
+      expect(() => {
+        validateRoute('/articles/{id:slug}', { constraints: { slug } });
+      }).not.toThrow();
+      expect(() => {
+        validateRoute('/articles/{id:slug}');
+      }).toThrow('Unknown constraint type: "slug"');
+    });
+
+    it('should verify scoped constraint parameters', () => {
+      expect(() => {
+        validateRoute('/articles/{id:slug(x)}', { constraints: { slug } });
+      }).toThrow("Constraint 'slug' on 'id' takes no parameters.\n Route: /articles/{id:slug(x)}");
+    });
+
+    it('should report invalid-constraint with the parameter name for custom verify errors', () => {
+      try {
+        validateRoute('/articles/{id:slug(x)}', { constraints: { slug } });
+      } catch (error) {
+        expect(error).toMatchObject({ code: 'invalid-constraint', param: 'id' });
+      }
+
+      expect.assertions(1);
+    });
+  });
 });

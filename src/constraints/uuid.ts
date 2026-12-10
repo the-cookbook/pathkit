@@ -1,4 +1,5 @@
 import { is } from '../utils/is';
+import { PathKitError } from '../errors';
 import type { ConstraintValidation } from '../contracts';
 
 const uuid: ConstraintValidation = (paramName, value, params) => {
@@ -8,17 +9,21 @@ const uuid: ConstraintValidation = (paramName, value, params) => {
   const regExp = new RegExp(`^(?:${source})$`);
 
   if (is.nullish(value) || !regExp.test(String(value))) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Parameter "${paramName}" is not a valid UUID: '${String(value)}'`,
+      'constraint-violation',
+      paramName,
     );
   }
 };
 
 uuid.verify = (paramName, params) => {
   if (params) {
-    throw new Error(
+    throw new PathKitError(
       `[Constraint] Constraint 'uuid' declared for '${paramName}' parameter does not require parameter(s), ` +
         `but got '(${params})'`,
+      'invalid-constraint',
+      paramName,
     );
   }
 };
