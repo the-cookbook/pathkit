@@ -1,6 +1,9 @@
 import { charToTokenType, tokenTypeCharList } from './utils/token';
+import escapeRegex from './utils/escape-regex';
 import { PathKitError } from './errors';
 import type { Token } from './contracts';
+
+const identifier = new RegExp(`[^${tokenTypeCharList.map(escapeRegex).join('')}]+`, 'y');
 
 const lexer = (route: string): Token[] => {
   const tokens: Token[] = [];
@@ -48,21 +51,12 @@ const lexer = (route: string): Token[] => {
           break;
         }
 
-        let value = '';
-        const startPos = i;
+        identifier.lastIndex = i;
 
-        while (i < length) {
-          const currentChar = route[i];
+        const value = identifier.exec(route)?.[0] ?? '';
 
-          if (!currentChar || tokenTypeCharList.includes(currentChar)) {
-            break;
-          }
-
-          value += currentChar;
-          i += 1;
-        }
-
-        tokens.push({ type: 'Identifier', value, position: startPos });
+        tokens.push({ type: 'Identifier', value, position: i });
+        i += value.length;
         break;
       }
     }

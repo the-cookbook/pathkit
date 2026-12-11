@@ -18,6 +18,11 @@ export default tseslint.config(
         tsconfigRootDir: import.meta.dirname,
       },
     },
+    rules: {
+      // Hot paths use indexed loops, which avoid iterator overhead; `!` marks their in-bounds reads.
+      '@typescript-eslint/prefer-for-of': 'off',
+      '@typescript-eslint/no-non-null-assertion': 'off',
+    },
   },
 
   {

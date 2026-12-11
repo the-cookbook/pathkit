@@ -1,7 +1,13 @@
 import { is } from '../utils/is';
 import { typeOf } from '../utils/type-of';
 import { PathKitError } from '../errors';
-import type { ConstraintValidation } from '../contracts';
+import type { ConstraintTest, ConstraintValidation } from '../contracts';
+
+const prepare = (params: string): ConstraintTest => {
+  const minValue = +params;
+
+  return (value) => !is.nullish(value) && +value >= minValue;
+};
 
 const min: ConstraintValidation = (paramName, value, params) => {
   min.verify(paramName, params);
@@ -14,9 +20,9 @@ const min: ConstraintValidation = (paramName, value, params) => {
     );
   }
 
-  const minValue = +params;
+  if (!prepare(params)(value)) {
+    const minValue = +params;
 
-  if (+value < minValue) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" value must be at least ${minValue.toString()}, instead got '${String(value)}'`,
       'constraint-violation',
@@ -46,5 +52,7 @@ min.verify = (paramName, params) => {
 min.toRegExp = () => {
   return '-?\\d+(?:\\.\\d+)?';
 };
+
+min.prepare = prepare;
 
 export default min;

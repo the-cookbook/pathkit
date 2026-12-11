@@ -1,8 +1,22 @@
 import { is } from '../utils/is';
-import happen from '../utils/happen';
-
 import { PathKitError } from '../errors';
-import type { ConstraintValidation } from '../contracts';
+import type { ConstraintTest, ConstraintValidation } from '../contracts';
+
+const parseRange = (params: string): [number, number] => {
+  const comma = params.indexOf(',');
+
+  return [Number(params.slice(0, comma)), Number(params.slice(comma + 1))];
+};
+
+const prepare = (params: string): ConstraintTest => {
+  const [min, max] = parseRange(params);
+
+  return (value) => {
+    const number = Number(value);
+
+    return !is.nullish(value) && number >= min && number <= max;
+  };
+};
 
 const range: ConstraintValidation = (paramName, value, params) => {
   range.verify(paramName, params);
@@ -17,11 +31,9 @@ const range: ConstraintValidation = (paramName, value, params) => {
     );
   }
 
-  const [min, max] = params.split(',').map(Number);
-  const parsedValue = Number(value);
+  if (!prepare(params)(value)) {
+    const [min, max] = parseRange(params);
 
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-  if (!happen(parsedValue).between(min!, max!)) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" must be a number between ${String(min)} and ${String(
         max,
@@ -44,7 +56,15 @@ range.verify = (paramName, params) => {
     );
   }
 
-  const invalidParams = interval.filter((n) => Number.isNaN(Number(n)));
+  const invalidParams: string[] = [];
+
+  for (let i = 0; i < interval.length; i++) {
+    const bound = interval[i]!;
+
+    if (Number.isNaN(Number(bound))) {
+      invalidParams.push(`'${bound}'`);
+    }
+  }
 
   if (!invalidParams.length) {
     return;
@@ -52,7 +72,7 @@ range.verify = (paramName, params) => {
 
   throw new PathKitError(
     `[Constraint] Constraint 'range' declared for '${paramName}' expects numeric parameters.` +
-      ` Received: ${invalidParams.map((n) => `'${n}'`).join(', ')}.`,
+      ` Received: ${invalidParams.join(', ')}.`,
     'invalid-constraint',
     paramName,
   );
@@ -61,5 +81,7 @@ range.verify = (paramName, params) => {
 range.toRegExp = () => {
   return '\\d+(?:\\.\\d+)?';
 };
+
+range.prepare = prepare;
 
 export default range;

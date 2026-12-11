@@ -1,13 +1,19 @@
 import { is } from '../utils/is';
 import { PathKitError } from '../errors';
-import type { ConstraintValidation } from '../contracts';
+import type { ConstraintTest, ConstraintValidation } from '../contracts';
+
+const prepare = (params: string): ConstraintTest => {
+  const maxLength = +params;
+
+  return (value) => !is.nullish(value) && value.toString().length <= maxLength;
+};
 
 const maxlength: ConstraintValidation = (paramName, value, params) => {
   maxlength.verify(paramName, params);
 
-  const maxLength = +params;
+  if (!prepare(params)(value)) {
+    const maxLength = +params;
 
-  if (is.nullish(value) || value.toString().length > maxLength) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" must have max legth of ${maxLength.toString()} chars, instead got '${String(value).length.toString()}'`,
       'constraint-violation',
@@ -45,5 +51,7 @@ maxlength.verify = (paramName, params) => {
 maxlength.toRegExp = () => {
   return '.*';
 };
+
+maxlength.prepare = prepare;
 
 export default maxlength;

@@ -1,5 +1,5 @@
 import tokenize from './tokenize';
-import validateConstraints from './validate-constraints';
+import validateConstraints, { prepareConstraints } from './validate-constraints';
 import escapeRegex from './utils/escape-regex';
 import { PathKitError } from './errors';
 import { createConstraintResolver, type ConstraintResolver } from './utils/get-constraint';
@@ -25,12 +25,35 @@ type ResolvedMatchOptions = Required<MatchOptions>;
 
 interface CompiledParam {
   name: string;
+  index: number;
+  source: string;
+  formatted: boolean;
   segment: ParameterSegment;
 }
 
+interface Probe {
+  index: number;
+  mask: number;
+  code: number;
+}
+
+interface ReadStep {
+  name: string;
+  skip: number;
+  optional: boolean;
+  wildcard: boolean;
+  last: boolean;
+  format: ((value: string) => string | string[]) | undefined;
+}
+
+// 'none' leaves required params ungrouped, which only the default param patterns allow.
+type Capture = 'named' | 'indexed' | 'none';
+
 interface CompiledRoute {
-  pattern: RegExp;
   params: CompiledParam[];
+  named: boolean;
+  constrained: boolean;
+  formatted: boolean;
 }
 
 interface MatchSuccess {
@@ -73,24 +96,20 @@ const decodeMatchedValue = (value: string, decode: ResolvedMatchOptions['decode'
   return decode(value);
 };
 
-const getDefaultParamPattern = (paramSegment: ParameterSegment, delimiter: string): string => {
-  if (paramSegment.wildcard) {
-    return '.*';
-  }
+const getDefaultParamPattern = (
+  paramSegment: ParameterSegment,
+  escapedDelimiter: string,
+): string => (paramSegment.wildcard ? '.*' : `[^${escapedDelimiter}]+`);
 
-  return `[^${escapeRegex(delimiter)}]+`;
-};
-
-const getParamPattern = (
+const getConstraintPattern = (
   paramSegment: ParameterSegment,
   options: ResolvedMatchOptions,
   resolveConstraint: ConstraintResolver,
-): string => {
-  if (!paramSegment.constraints.length) {
-    return getDefaultParamPattern(paramSegment, options.delimiter);
-  }
+): string | undefined => {
+  const { constraints } = paramSegment;
 
-  for (const constraint of paramSegment.constraints) {
+  for (let i = 0; i < constraints.length; i++) {
+    const constraint = constraints[i]!;
     const validator = resolveConstraint(constraint.type);
 
     if (!validator) {
@@ -116,7 +135,7 @@ const getParamPattern = (
     }
   }
 
-  return getDefaultParamPattern(paramSegment, options.delimiter);
+  return undefined;
 };
 
 const formatMatchedValue = (
@@ -136,9 +155,13 @@ const formatMatchedValue = (
     return [];
   }
 
-  return value
-    .split(options.delimiter)
-    .map((segment) => decodeMatchedValue(segment, options.decode));
+  const parts = value.split(options.delimiter);
+
+  for (let i = 0; i < parts.length; i++) {
+    parts[i] = decodeMatchedValue(parts[i]!, options.decode);
+  }
+
+  return parts;
 };
 
 const getConstraintValue = (value: string | string[], delimiter: string): string => {
@@ -178,8 +201,7 @@ const assertUniqueParamName = (name: string, seenParamNames: Set<string>): void 
 };
 
 const buildOptionalParamPattern = (
-  paramName: string,
-  paramPattern: string,
+  group: string,
   segmentIndex: number,
   segments: readonly RouteSegment[],
   regexParts: string[],
@@ -188,7 +210,7 @@ const buildOptionalParamPattern = (
   const previousSegment = segments[segmentIndex - 1];
 
   if (!previousSegment || !isLiteralToken(previousSegment) || !previousSegment.value) {
-    return `(?<${paramName}>${paramPattern})?`;
+    return `${group}?`;
   }
 
   const previousLiteral = previousSegment.value;
@@ -197,47 +219,54 @@ const buildOptionalParamPattern = (
 
   regexParts.pop();
 
-  return `${escapeRegex(precedingLiteral)}(?:${escapeRegex(separator)}(?<${paramName}>${paramPattern}))?`;
+  return `${escapeRegex(precedingLiteral)}(?:${escapeRegex(separator)}${group})?`;
 };
 
-const buildRegexFromRoute = (
+const plainGroupName = /^[$A-Z_a-z][\w$]*$/;
+const captureSyntax = /\((?!\?)|\(\?<(?![=!])|\\k/;
+
+// Unnamed groups avoid the per-match `groups` object. They behave identically only when every name is
+// a valid group name and no constraint pattern adds groups or named back-references, or can swallow
+// the next group (an open `[` class or a trailing `\`). Otherwise the original named-group regex is
+// built, which also reproduces compile errors unchanged.
+const isIndexSafe = (name: string, constraintPattern: string | undefined): boolean =>
+  plainGroupName.test(name) &&
+  (constraintPattern === undefined ||
+    !(
+      captureSyntax.test(constraintPattern) ||
+      constraintPattern.includes('[') ||
+      constraintPattern.endsWith('\\')
+    ));
+
+const buildRouteSource = (
   segments: readonly RouteSegment[],
+  params: readonly CompiledParam[],
   options: ResolvedMatchOptions,
-  resolveConstraint: ConstraintResolver,
-): CompiledRoute => {
+  capture: Capture,
+): string => {
   const regexParts: string[] = [];
-  const params: CompiledParam[] = [];
-  const seenParamNames = new Set<string>();
-  const escapedDelimiter = escapeRegex(options.delimiter);
+  let position = 0;
 
-  for (const [index, segment] of segments.entries()) {
+  for (let index = 0; index < segments.length; index++) {
+    const segment = segments[index]!;
+
     if (isParameterToken(segment)) {
-      const paramName = segment.name;
-      const paramPattern = getParamPattern(segment, options, resolveConstraint);
+      const { source } = params[position]!;
+      let group = segment.optional ? `(?:${source})` : source;
 
-      assertUniqueParamName(paramName, seenParamNames);
-
-      params.push({
-        name: paramName,
-        segment,
-      });
-
-      if (segment.optional) {
-        regexParts.push(
-          buildOptionalParamPattern(
-            paramName,
-            paramPattern,
-            index,
-            segments,
-            regexParts,
-            options.delimiter,
-          ),
-        );
-
-        continue;
+      if (capture === 'named') {
+        group = `(?<${segment.name}>${source})`;
+      } else if (capture === 'indexed') {
+        group = `(${source})`;
       }
 
-      regexParts.push(`(?<${paramName}>${paramPattern})`);
+      position += 1;
+      regexParts.push(
+        segment.optional
+          ? buildOptionalParamPattern(group, index, segments, regexParts, options.delimiter)
+          : group,
+      );
+
       continue;
     }
 
@@ -246,64 +275,386 @@ const buildRegexFromRoute = (
     }
   }
 
-  const routeSource = regexParts.join('');
-  const regexEnding = getRegexEnding(routeSource, escapedDelimiter, options);
-  const flags = options.sensitive ? '' : 'i';
+  return regexParts.join('');
+};
 
-  return {
-    pattern: new RegExp(`^${routeSource}${regexEnding}`, flags),
-    params,
+const buildPattern = (
+  segments: readonly RouteSegment[],
+  params: readonly CompiledParam[],
+  options: ResolvedMatchOptions,
+  escapedDelimiter: string,
+  capture: Capture,
+): RegExp => {
+  const routeSource = buildRouteSource(segments, params, options, capture);
+  const regexEnding = getRegexEnding(routeSource, escapedDelimiter, options);
+
+  return new RegExp(`^${routeSource}${regexEnding}`, options.sensitive ? '' : 'i');
+};
+
+const compileRoute = (
+  segments: readonly RouteSegment[],
+  options: ResolvedMatchOptions,
+  escapedDelimiter: string,
+  resolveConstraint: ConstraintResolver,
+): CompiledRoute => {
+  const params: CompiledParam[] = [];
+  const seenParamNames = new Set<string>();
+  let named = false;
+  let constrained = false;
+  let formatted = false;
+
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i]!;
+
+    if (!isParameterToken(segment)) {
+      continue;
+    }
+
+    const constraintPattern = segment.constraints.length
+      ? getConstraintPattern(segment, options, resolveConstraint)
+      : undefined;
+
+    assertUniqueParamName(segment.name, seenParamNames);
+
+    const formattedParam =
+      Boolean(options.decode) || (segment.wildcard && options.wildcardFormat !== 'string');
+
+    named ||= !isIndexSafe(segment.name, constraintPattern);
+    constrained ||= segment.constraints.length > 0;
+    formatted ||= formattedParam;
+    params.push({
+      name: segment.name,
+      index: params.length + 1,
+      source: constraintPattern ?? getDefaultParamPattern(segment, escapedDelimiter),
+      formatted: formattedParam,
+      segment: prepareConstraints(segment, resolveConstraint),
+    });
+  }
+
+  return { params, named, constrained, formatted };
+};
+
+// A route that starts with literal text rejects most paths by one character before its regex runs.
+// The probe skips the literal's last character when an optional param follows, since the pattern
+// makes that character optional, and skips the delimiter, which nearly every path has. Without the
+// `sensitive` option, ASCII letters compare through bit 0x20, which is exact for the regex `i` flag:
+// no other character folds to an ASCII letter.
+const createProbe = (
+  segments: readonly RouteSegment[],
+  options: ResolvedMatchOptions,
+): Probe | undefined => {
+  const [first, next] = segments;
+  const text = first && isLiteralToken(first) ? (first.value ?? '') : '';
+  const end = next && isParameterToken(next) && next.optional ? text.length - 1 : text.length;
+
+  for (let i = 0; i < end; i++) {
+    const code = text.charCodeAt(i);
+
+    if (code < 128 && text[i] !== options.delimiter) {
+      const lower = code | 0x20;
+      const mask = !options.sensitive && lower >= 97 && lower <= 122 ? 0x20 : 0;
+
+      return { index: i, mask, code: code | mask };
+    }
+  }
+
+  return undefined;
+};
+
+const rejects = (path: string, probe: Probe | undefined): boolean =>
+  probe !== undefined && (path.charCodeAt(probe.index) | probe.mask) !== probe.code;
+
+const buildCapturingPattern = (
+  segments: readonly RouteSegment[],
+  params: readonly CompiledParam[],
+  options: ResolvedMatchOptions,
+  escapedDelimiter: string,
+  named: boolean,
+): { pattern: RegExp; named: boolean } => {
+  const build = (useNames: boolean) => ({
+    pattern: buildPattern(
+      segments,
+      params,
+      options,
+      escapedDelimiter,
+      useNames ? 'named' : 'indexed',
+    ),
+    named: useNames,
+  });
+
+  if (named) {
+    return build(true);
+  }
+
+  try {
+    return build(false);
+  } catch {
+    return build(true);
+  }
+};
+
+const matchPlain =
+  (pattern: RegExp, compiledParams: readonly CompiledParam[], probe: Probe | undefined) =>
+  (path: string): MatchResult => {
+    const result = rejects(path, probe) ? null : pattern.exec(path);
+
+    if (!result) {
+      return noMatch();
+    }
+
+    const params = new MatchedParams();
+
+    for (let i = 0; i < compiledParams.length; i++) {
+      const { name, index } = compiledParams[i]!;
+      const value = result[index];
+
+      if (value !== undefined) {
+        params[name] = value;
+      }
+    }
+
+    return { match: true, path: result[0], params };
+  };
+
+const caselessCharacter = /^[^A-Za-z\x80-\uffff]$/;
+
+// When the whole path must match, the delimiter is one character without case variants, and every
+// param ends at the next delimiter or at the end of the path, a passing `test` fixes where each value
+// starts and ends: literals match one character per character. Values are then sliced instead of
+// captured. Optional params and wildcards qualify only as the last segment.
+const getStepFormat = (
+  segment: ParameterSegment,
+  options: ResolvedMatchOptions,
+): ((value: string) => string | string[]) => {
+  const { decode } = options;
+
+  if (decode && (!segment.wildcard || options.wildcardFormat === 'string')) {
+    return decode === true ? decodeURIComponent : decode;
+  }
+
+  return (value) => formatMatchedValue(value, segment, options);
+};
+
+const planReadSteps = (
+  segments: readonly RouteSegment[],
+  compiledParams: readonly CompiledParam[],
+  options: ResolvedMatchOptions,
+): ReadStep[] | undefined => {
+  const { delimiter } = options;
+
+  if (!options.end || !caselessCharacter.test(delimiter)) {
+    return undefined;
+  }
+
+  const steps: ReadStep[] = [];
+  let skip = 0;
+
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i]!;
+
+    if (!isParameterToken(segment)) {
+      skip += segment.value?.length ?? 0;
+      continue;
+    }
+
+    const { name, optional, wildcard } = segment;
+    const next = segments[i + 1];
+    const previous = segments[i - 1];
+
+    if (optional || wildcard) {
+      if (
+        next ||
+        (optional && !(previous && isLiteralToken(previous) && previous.value?.endsWith(delimiter)))
+      ) {
+        return undefined;
+      }
+    } else if (next && !(isLiteralToken(next) && next.value?.startsWith(delimiter))) {
+      return undefined;
+    }
+
+    const { formatted } = compiledParams[steps.length]!;
+
+    steps.push({
+      name,
+      skip: optional ? skip - 1 : skip,
+      optional,
+      wildcard,
+      last: !next,
+      format: formatted ? getStepFormat(segment, options) : undefined,
+    });
+    skip = 0;
+  }
+
+  return steps;
+};
+
+// Faster to fill than a `{}` literal in V8 (measured), and indistinguishable from one: the instances
+// share its prototype and constructor.
+// eslint-disable-next-line @typescript-eslint/no-empty-function
+const MatchedParams = function MatchedParams() {} as unknown as new () => MatchedParam;
+
+MatchedParams.prototype = Object.prototype;
+
+const noMatch = (): MatchFailure => ({
+  match: false,
+  params: null,
+});
+
+// Past this length, a route that ends with a required wildcard tests a long path that has no line
+// terminator against its pattern without the wildcard, built on first use: with nothing for `.` to
+// reject, the wildcard takes any rest, and `includes` scans long text far faster than `.*` (measured).
+const longPathLength = 128;
+
+const hasLineTerminator = (text: string): boolean =>
+  text.includes('\n') || text.includes('\r') || text.includes('\u2028') || text.includes('\u2029');
+
+const matchByTest = (
+  pattern: RegExp,
+  steps: readonly ReadStep[],
+  delimiter: string,
+  probe: Probe | undefined,
+  buildPrefixSource: (() => string) | undefined,
+) => {
+  const delimiterCode = delimiter.charCodeAt(0);
+  let prefix: RegExp | undefined;
+
+  return (path: string): MatchResult => {
+    if (rejects(path, probe)) {
+      return noMatch();
+    }
+
+    const split =
+      buildPrefixSource !== undefined && path.length > longPathLength && !hasLineTerminator(path);
+    const tested = split
+      ? (prefix ??= new RegExp(`^${buildPrefixSource()}`, pattern.flags))
+      : pattern;
+
+    if (!tested.test(path)) {
+      return noMatch();
+    }
+
+    const params = new MatchedParams();
+    const { length } = path;
+    let position = 0;
+
+    for (let i = 0; i < steps.length; i++) {
+      const { name, skip, optional, wildcard, last, format } = steps[i]!;
+
+      position += skip;
+
+      if (optional) {
+        if (length - position <= (wildcard ? 0 : 1)) {
+          break;
+        }
+
+        position += 1;
+      }
+
+      let end = last ? length : path.indexOf(delimiter, position);
+
+      if (end === -1) {
+        end = length;
+      } else if (last && !wildcard && path.charCodeAt(length - 1) === delimiterCode) {
+        end -= 1;
+      }
+
+      const value = path.slice(position, end);
+
+      params[name] = format ? format(value) : value;
+      position = end;
+    }
+
+    return { match: true, path, params };
   };
 };
 
 const match = (route: string, options: MatchOptions & ConstraintOptions = {}) => {
   const resolvedOptions = resolveOptions(options);
+  const { delimiter, strict } = resolvedOptions;
   const resolveConstraint = createConstraintResolver(options.constraints);
   const segments = tokenize(route);
-  const compiledRoute = buildRegexFromRoute(segments, resolvedOptions, resolveConstraint);
+  const escapedDelimiter = escapeRegex(delimiter);
+  const compiled = compileRoute(segments, resolvedOptions, escapedDelimiter, resolveConstraint);
+  const { params: compiledParams, constrained, formatted } = compiled;
+
+  // Only the plain and slicing matchers probe. A constraint pattern can hold any regex, even an
+  // alternation that escapes its group, and an empty delimiter lets the pattern's ending quantify the
+  // route's last character.
+  const probe = constrained || !delimiter ? undefined : createProbe(segments, resolvedOptions);
+
+  if (!compiled.named && !constrained) {
+    const steps = planReadSteps(segments, compiledParams, resolvedOptions);
+
+    if (steps) {
+      // Reading by slices needs no captures, and `test` runs faster without them (measured).
+      const pattern = buildPattern(
+        segments,
+        compiledParams,
+        resolvedOptions,
+        escapedDelimiter,
+        'none',
+      );
+      const tail = steps.at(-1);
+      const buildPrefixSource =
+        tail?.wildcard && !tail.optional
+          ? () => buildRouteSource(segments.slice(0, -1), compiledParams, resolvedOptions, 'none')
+          : undefined;
+
+      return matchByTest(pattern, steps, delimiter, probe, buildPrefixSource);
+    }
+  }
+
+  const { pattern, named } = buildCapturingPattern(
+    segments,
+    compiledParams,
+    resolvedOptions,
+    escapedDelimiter,
+    compiled.named,
+  );
+
+  if (!named && !constrained && !formatted) {
+    return matchPlain(pattern, compiledParams, probe);
+  }
+
+  const passesConstraints = (name: string, value: string, segment: ParameterSegment): boolean => {
+    try {
+      return validateConstraints(name, value, segment.constraints, resolveConstraint, strict);
+    } catch (error) {
+      if (strict) {
+        throw error;
+      }
+
+      return false;
+    }
+  };
 
   return (path: string): MatchResult => {
-    const result = compiledRoute.pattern.exec(path);
+    const result = pattern.exec(path);
 
     if (!result) {
-      return {
-        match: false,
-        params: null,
-      };
+      return noMatch();
     }
 
-    const params: MatchedParam = {};
+    const params = new MatchedParams();
 
-    for (const compiledParam of compiledRoute.params) {
-      const value = result.groups?.[compiledParam.name];
+    for (let i = 0; i < compiledParams.length; i++) {
+      const { name, index, formatted, segment } = compiledParams[i]!;
+      const value = named ? result.groups?.[name] : result[index];
 
       if (is.nullish(value)) {
-        params[compiledParam.name] = undefined;
         continue;
       }
 
-      const matchedValue = formatMatchedValue(value, compiledParam.segment, resolvedOptions);
-      const constraintValue = getConstraintValue(matchedValue, resolvedOptions.delimiter);
+      const matchedValue = formatted ? formatMatchedValue(value, segment, resolvedOptions) : value;
 
-      try {
-        validateConstraints(
-          compiledParam.name,
-          constraintValue,
-          compiledParam.segment.constraints,
-          resolveConstraint,
-        );
-      } catch (error) {
-        if (resolvedOptions.strict) {
-          throw error;
-        }
-
-        return {
-          match: false,
-          params: null,
-        };
+      if (
+        segment.constraints.length &&
+        !passesConstraints(name, getConstraintValue(matchedValue, delimiter), segment)
+      ) {
+        return noMatch();
       }
 
-      params[compiledParam.name] = matchedValue;
+      params[name] = matchedValue;
     }
 
     return {

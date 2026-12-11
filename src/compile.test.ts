@@ -1,12 +1,208 @@
 import compile, { type CompileOptions } from './compile';
 import match from './match';
-import { createConstraint, hasConstraint } from './constraints/registry';
+import {
+  createConstraint,
+  hasConstraint,
+  registerConstraint,
+  resetConstraints,
+} from './constraints/registry';
 import type { TypeOrArray } from './contracts';
 
 describe('compile()', () => {
   afterEach(() => {
+    resetConstraints();
     vi.doUnmock('./tokenize');
     vi.resetModules();
+  });
+
+  describe('edge cases', () => {
+    it.each([
+      { name: 'a value without delimiters', params: { path: 'a' }, expected: '/files/a' },
+      { name: 'a delimiter inside a value', params: { path: 'a/b' }, expected: '/files/a/b' },
+      { name: 'a value starting with the delimiter', params: { path: '/a' }, expected: '/files/a' },
+      { name: 'a value ending with the delimiter', params: { path: 'a/' }, expected: '/files/a' },
+      {
+        name: 'a doubled delimiter inside a value',
+        params: { path: 'a//b' },
+        expected: '/files/a/b',
+      },
+      { name: 'a value that is only the delimiter', params: { path: '/' }, expected: '/files' },
+    ])('should prune $name', ({ params, expected }) => {
+      expect(compile('/files/{*path}')(params)).toBe(expected);
+    });
+
+    it.each([
+      {
+        name: 'a doubled dot',
+        route: 'events.{a}',
+        options: { delimiter: '.' },
+        params: { a: 'x..y' },
+        expected: 'events.x.y',
+      },
+      {
+        name: 'a doubled letter delimiter',
+        route: 'x{a}',
+        options: { delimiter: 'x' },
+        params: { a: '1xx2' },
+        expected: 'x1x2',
+      },
+      {
+        name: 'a doubled delimiter that is a regex character',
+        route: '|{a}',
+        options: { delimiter: '|' },
+        params: { a: '1||2' },
+        expected: '|1|2',
+      },
+      {
+        name: 'a doubled multi-character delimiter',
+        route: 'a::{x}',
+        options: { delimiter: '::' },
+        params: { x: '1::::2' },
+        expected: 'a::1::2',
+      },
+    ])('should prune $name inside a value', ({ route, options, params, expected }) => {
+      expect(compile(route, options)(params)).toBe(expected);
+    });
+
+    it.each([
+      {
+        name: 'a letter delimiter in another case',
+        route: 'x{a}',
+        options: { delimiter: 'x' },
+        params: { a: '1XX2' },
+        expected: 'x1XX2',
+      },
+      {
+        name: 'a partial multi-character delimiter',
+        route: 'a::{x}',
+        options: { delimiter: '::' },
+        params: { x: '1:::2' },
+        expected: 'a::1:::2',
+      },
+    ])('should keep $name', ({ route, options, params, expected }) => {
+      expect(compile(route, options)(params)).toBe(expected);
+    });
+
+    it('should keep every delimiter when prune is false', () => {
+      const options = { prune: false } as const;
+
+      expect(compile('/files/{*path}', options)({ path: '/a//b/' })).toBe('/files//a//b/');
+      expect(compile('/files/{id}/', options)({ id: 'x' })).toBe('/files/x/');
+      expect(compile('/search/{term?}', options)({})).toBe('/search/');
+    });
+
+    it('should prune only what the prune option names', () => {
+      expect(compile('/files/{*path}', { prune: 'trailing' })({ path: 'a//b/' })).toBe(
+        '/files/a//b',
+      );
+      expect(compile('/files/{*path}', { prune: 'duplication' })({ path: 'a//b/' })).toBe(
+        '/files/a/b/',
+      );
+    });
+
+    it('should prune a doubled delimiter deep inside a long value', () => {
+      const segments = Array.from({ length: 50 }, (_, i) => `segment-${String(i)}`);
+      const clean = segments.join('/');
+      const doubled = `${segments.slice(0, 25).join('/')}//${segments.slice(25).join('/')}`;
+      const build = compile('/files/{*path}');
+
+      expect(build({ path: clean })).toBe(`/files/${clean}`);
+      expect(build({ path: doubled })).toBe(`/files/${clean}`);
+    });
+
+    it('should keep holes of a sparse wildcard array empty when encoding', () => {
+      // eslint-disable-next-line no-sparse-arrays
+      const path = ['a', , 'c'] as string[];
+
+      expect(compile('/files/{*path}', { encode: true, prune: false })({ path })).toBe(
+        '/files/a//c',
+      );
+      expect(compile('/files/{*path}', { encode: true })({ path })).toBe('/files/a/c');
+    });
+
+    it('should prune values with a multi-character delimiter', () => {
+      expect(compile('a::{x}::{y}', { delimiter: '::' })({ x: '1::', y: '2' })).toBe('a::1::2');
+    });
+
+    it.each([
+      {
+        name: 'a custom encoder on a string value',
+        route: '/u/{id}',
+        options: { encode: (value: string) => value.toUpperCase() },
+        params: { id: 'ab' },
+        expected: '/u/AB',
+      },
+      {
+        name: 'a boxed string',
+        route: '/u/{id}',
+        options: {},
+        params: { id: new String('x') as unknown as string },
+        expected: '/u/x',
+      },
+      {
+        name: 'an empty optional string',
+        route: '/u/{id?}',
+        options: {},
+        params: { id: '' },
+        expected: '/u',
+      },
+      {
+        name: 'a wildcard string that is split before encoding',
+        route: '/files/{*path}',
+        options: { encode: true },
+        params: { path: 'a b/c' },
+        expected: '/files/a%20b/c',
+      },
+      {
+        name: 'an encoded delimiter inside a value',
+        route: '/u/{id}',
+        options: { encode: true },
+        params: { id: 'a/b' },
+        expected: '/u/a%2Fb',
+      },
+      {
+        name: 'an encoder that appends the delimiter',
+        route: '/u/{id}',
+        options: { encode: (value: string) => `${value}/` },
+        params: { id: 'a' },
+        expected: '/u/a',
+      },
+    ])('should build $name', ({ route, options, params, expected }) => {
+      expect(compile(route, options)(params)).toBe(expected);
+    });
+
+    it('should report an empty required string as missing', () => {
+      expect(() => compile('/u/{id}')({ id: '' })).toThrow('Missing required parameter: id');
+    });
+
+    it('should validate constraints on string values', () => {
+      expect(() => compile('/u/{id:int}')({ id: 'x' })).toThrow(
+        `Parameter "id" must be a number, instead got 'string'`,
+      );
+    });
+
+    it('should build with an empty delimiter', () => {
+      expect(compile('a{x}b', { delimiter: '' })({ x: '1' })).toBe('a1b');
+    });
+  });
+
+  it('should apply a constraint replaced after the builder was created', () => {
+    const toPath = compile('/users/{id:int}');
+
+    expect(toPath({ id: 1 })).toBe('/users/1');
+
+    registerConstraint(
+      'int',
+      createConstraint({
+        parse: () => {
+          throw new Error('rejected by the replacement');
+        },
+        verify: () => undefined,
+        toRegExp: () => '\\d+',
+      }),
+    );
+
+    expect(() => toPath({ id: 1 })).toThrow('rejected by the replacement');
   });
 
   it('should throw error on wrong route pattern', () => {

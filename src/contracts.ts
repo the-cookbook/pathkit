@@ -41,6 +41,8 @@ interface Constraint {
   params: string;
 }
 
+type ConstraintTest = (value: string | number | boolean | undefined) => boolean;
+
 interface ConstraintValidation {
   (paramName: string, value: string | number | boolean | undefined, params: string): void;
 
@@ -49,6 +51,10 @@ interface ConstraintValidation {
 
   // eslint-disable-next-line  @typescript-eslint/no-invalid-void-type
   toRegExp(this: void, params: string): string;
+
+  // For params that pass `verify`, the test must be true exactly when the call would not throw.
+  // eslint-disable-next-line  @typescript-eslint/no-invalid-void-type
+  prepare?(this: void, params: string): ConstraintTest;
 }
 
 type MatchedParam = Record<string, string | string[] | null | undefined>;
@@ -69,6 +75,7 @@ export type {
   TokenType,
   Token,
   Constraint,
+  ConstraintTest,
   ConstraintValidation,
   MatchedParam,
 };

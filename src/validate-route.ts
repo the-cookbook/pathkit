@@ -7,12 +7,18 @@ import { isParameterToken } from './utils/segment-filters';
 const validateRoute = (route: string, options: ConstraintOptions = {}): void => {
   const segments = tokenize(route);
   const resolveConstraint = createConstraintResolver(options.constraints);
-  const paramSegments = segments
-    .filter(isParameterToken)
-    .filter(({ constraints }) => Boolean(constraints.length));
 
-  for (const { name, constraints } of paramSegments) {
-    for (const constraint of constraints) {
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i]!;
+
+    if (!isParameterToken(segment)) {
+      continue;
+    }
+
+    const { name, constraints } = segment;
+
+    for (let j = 0; j < constraints.length; j++) {
+      const constraint = constraints[j]!;
       const validator: ConstraintValidation | undefined = resolveConstraint(constraint.type);
 
       if (!validator) {

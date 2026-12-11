@@ -20,6 +20,6 @@
     "skipLibCheck": true,
     "types": ["vitest/globals"]
   },
-  "include": ["src", "vitest.config.ts", "eslint.config.js"],
+  "include": ["src", "bench", "vitest.config.ts", "eslint.config.js"],
   "exclude": ["dist", "coverage", "node_modules"]
 }

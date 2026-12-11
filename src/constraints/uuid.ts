@@ -1,14 +1,13 @@
-import { is } from '../utils/is';
+import patternTest from '../utils/pattern-test';
 import { PathKitError } from '../errors';
-import type { ConstraintValidation } from '../contracts';
+import type { ConstraintTest, ConstraintValidation } from '../contracts';
+
+const prepare = (params: string): ConstraintTest => patternTest(`^(?:${uuid.toRegExp(params)})$`);
 
 const uuid: ConstraintValidation = (paramName, value, params) => {
   uuid.verify(paramName, params);
 
-  const source = uuid.toRegExp(params);
-  const regExp = new RegExp(`^(?:${source})$`);
-
-  if (is.nullish(value) || !regExp.test(String(value))) {
+  if (!prepare(params)(value)) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" is not a valid UUID: '${String(value)}'`,
       'constraint-violation',
@@ -31,5 +30,7 @@ uuid.verify = (paramName, params) => {
 uuid.toRegExp = () => {
   return '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 };
+
+uuid.prepare = prepare;
 
 export default uuid;

@@ -1,7 +1,13 @@
 import { is } from '../utils/is';
 import { typeOf } from '../utils/type-of';
 import { PathKitError } from '../errors';
-import type { ConstraintValidation } from '../contracts';
+import type { ConstraintTest, ConstraintValidation } from '../contracts';
+
+const prepare = (params: string): ConstraintTest => {
+  const maxValue = +params;
+
+  return (value) => !is.nullish(value) && +value <= maxValue;
+};
 
 const max: ConstraintValidation = (paramName, value, params) => {
   max.verify(paramName, params);
@@ -14,9 +20,9 @@ const max: ConstraintValidation = (paramName, value, params) => {
     );
   }
 
-  const maxValue = +params;
+  if (!prepare(params)(value)) {
+    const maxValue = +params;
 
-  if (+value > maxValue) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" value must be no more than ${maxValue.toString()}, instead got '${String(value)}'`,
       'constraint-violation',
@@ -46,5 +52,7 @@ max.verify = (paramName, params) => {
 max.toRegExp = () => {
   return '-?\\d+(?:\\.\\d+)?';
 };
+
+max.prepare = prepare;
 
 export default max;

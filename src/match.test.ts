@@ -743,6 +743,386 @@ describe('match', () => {
   });
 
   it.each([
+    { name: 'plain', options: {} },
+    { name: 'decoded', options: { decode: true } },
+    { name: 'array wildcard', options: { wildcardFormat: 'array' } },
+    { name: 'strict', options: { strict: true } },
+  ] satisfies { name: string; options: MatchOptions }[])(
+    'should leave missing optional params out of the result ($name)',
+    ({ options }) => {
+      const matcher = match('/search/{term?}/{*rest?}', options);
+
+      expect(matcher('/search')).toStrictEqual({ match: true, path: '/search', params: {} });
+      expect(Object.keys(matcher('/search/books').params ?? {})).toEqual(['term']);
+    },
+  );
+
+  it('should leave a missing constrained optional param out of the result', () => {
+    expect(match('/users/{id:int?}')('/users')).toStrictEqual({
+      match: true,
+      path: '/users',
+      params: {},
+    });
+  });
+
+  describe('edge cases', () => {
+    interface EdgeCase {
+      name: string;
+      route: string;
+      path: string;
+      options?: MatchOptions;
+      params: Record<string, string | string[]>;
+      matchedPath?: string;
+    }
+
+    const edgeCases: EdgeCase[] = [
+      {
+        name: 'an optional wildcard after a separator that is not the delimiter, when absent',
+        route: '/files-{*rest?}',
+        path: '/files/',
+        params: {},
+      },
+      {
+        name: 'an optional wildcard after a separator that is not the delimiter, when empty',
+        route: '/files-{*rest?}',
+        path: '/files-',
+        params: { rest: '' },
+      },
+      {
+        name: 'an optional param after a separator that is not the delimiter',
+        route: '/search-{term?}',
+        path: '/search/',
+        params: {},
+      },
+      {
+        name: 'a required param followed by an absent optional param',
+        route: '/a/{x}/{y?}',
+        path: '/a/b',
+        params: { x: 'b' },
+      },
+      {
+        name: 'a required param followed by an absent optional param and a trailing delimiter',
+        route: '/a/{x}/{y?}',
+        path: '/a/b/',
+        params: { x: 'b' },
+      },
+      {
+        name: 'a required param followed by a present optional param',
+        route: '/a/{x}/{y?}',
+        path: '/a/b/c/',
+        params: { x: 'b', y: 'c' },
+      },
+      {
+        name: 'a custom delimiter with an absent optional param',
+        route: '.xb.{p0}.{p1?}',
+        path: '.XB.S',
+        options: { delimiter: '.' },
+        params: { p0: 'S' },
+      },
+      {
+        name: 'an optional wildcard that is present but empty',
+        route: '/files/{*rest?}',
+        path: '/files/',
+        params: { rest: '' },
+      },
+      {
+        name: 'a trailing delimiter after a final param',
+        route: '/users/{id}',
+        path: '/users/42/',
+        params: { id: '42' },
+      },
+      {
+        name: 'a trailing delimiter kept by a final wildcard',
+        route: '/files/{*path}',
+        path: '/files/a/b/',
+        params: { path: 'a/b/' },
+      },
+      {
+        name: 'a trailing delimiter in an array wildcard',
+        route: '/files/{*path}',
+        path: '/files/a/b/',
+        options: { wildcardFormat: 'array' },
+        params: { path: ['a', 'b', ''] },
+      },
+      {
+        name: 'an empty array wildcard',
+        route: '/files/{*path}',
+        path: '/files/',
+        options: { wildcardFormat: 'array' },
+        params: { path: [] },
+      },
+      {
+        name: 'a param followed by a literal that does not start with the delimiter',
+        route: '/files/{name}.{ext}',
+        path: '/files/a.b.c',
+        params: { name: 'a.b', ext: 'c' },
+      },
+      {
+        name: 'a letter delimiter, which matches either case',
+        route: 'x{a}x{b}',
+        path: 'x1X2',
+        options: { delimiter: 'x' },
+        params: { a: '1', b: '2' },
+      },
+      {
+        name: 'a line terminator inside a param',
+        route: '/users/{id}',
+        path: '/users/4\n2',
+        params: { id: '4\n2' },
+      },
+      {
+        name: 'a decoded param',
+        route: '/users/{name}',
+        path: '/users/John%20Doe',
+        options: { decode: true },
+        params: { name: 'John Doe' },
+      },
+      {
+        name: 'a prefix match',
+        route: '/users/{id}',
+        path: '/users/42/edit',
+        options: { end: false },
+        params: { id: '42' },
+        matchedPath: '/users/42',
+      },
+      {
+        name: 'param names shared with Object.prototype',
+        route: '/u/{constructor}/{toString}',
+        path: '/u/1/2',
+        params: { constructor: '1', toString: '2' },
+      },
+      {
+        name: 'a constraint pattern with its own group',
+        route: '/a/{x:regex((a|b)c)}/{y}',
+        path: '/a/bc/z',
+        params: { x: 'bc', y: 'z' },
+      },
+      {
+        name: 'a separator that is left out with the optional param after it',
+        route: '-{p0?}',
+        path: '',
+        options: { delimiter: '.' },
+        params: {},
+      },
+      {
+        name: 'a letter that is left out with the optional param after it',
+        route: '/a{id?}',
+        path: '/',
+        params: {},
+      },
+      {
+        name: 'an empty delimiter, which makes the last character optional',
+        route: '/',
+        path: '',
+        options: { delimiter: '' },
+        params: {},
+      },
+      {
+        name: 'a leading literal in another case',
+        route: '/v1/{id}',
+        path: '/V1/42',
+        params: { id: '42' },
+      },
+      {
+        name: 'a non-ASCII leading literal in another case',
+        route: '/\u00e9/{id}',
+        path: '/\u00c9/1',
+        params: { id: '1' },
+      },
+      {
+        name: 'a constraint pattern with a named group',
+        route: '/a/{x:regex((?<inner>q))}/{y}',
+        path: '/a/q/z',
+        params: { x: 'q', y: 'z' },
+      },
+    ];
+
+    it.each(edgeCases)(
+      'should match $name',
+      ({ route, path, options, params, matchedPath = path }) => {
+        expect(match(route, options)(path)).toStrictEqual({
+          match: true,
+          path: matchedPath,
+          params,
+        });
+      },
+    );
+
+    it.each([
+      { name: 'a line terminator inside a wildcard', route: '/files/{*path}', path: '/files/a\nb' },
+      { name: 'a long s for an s', route: '/users/{id}', path: '/uſers/1' },
+      { name: 'a Kelvin sign for a k', route: '/k/{id}', path: '/K/1' },
+      {
+        name: 'an unterminated class that would swallow the next param',
+        route: '/a/{x:regex(a[)}/{y}',
+        path: '/a/a[/b',
+      },
+      { name: 'a path shorter than the leading literal', route: '/users/{id}', path: '/' },
+      { name: 'an empty path', route: '/users/{id}', path: '' },
+      { name: 'a character one bit away from a letter', route: '/a/{id}', path: '/`/1' },
+      {
+        name: 'a leading literal in another case when sensitive',
+        route: '/users/{id}',
+        path: '/USERS/42',
+        options: { sensitive: true },
+      },
+    ])('should not match $name', ({ route, path, options }) => {
+      expect(match(route, options)(path)).toStrictEqual({ match: false, params: null });
+    });
+
+    describe('long paths', () => {
+      const tail = 'a'.repeat(200);
+
+      it.each([
+        {
+          name: 'a long wildcard with a trailing delimiter',
+          route: '/files/{*path}',
+          path: `/files/${tail}/b/`,
+          params: { path: `${tail}/b/` },
+        },
+        {
+          name: 'a line terminator inside a param before a long wildcard',
+          route: '/files/{id}/{*path}',
+          path: `/files/4\n2/${tail}`,
+          params: { id: '4\n2', path: tail },
+        },
+        {
+          name: 'a long wildcard after a leading literal in another case',
+          route: '/files/{*path}',
+          path: `/FILES/${tail}`,
+          params: { path: tail },
+        },
+        {
+          name: 'a long wildcard that is the whole route',
+          route: '{*path}',
+          path: `/${tail}`,
+          params: { path: `/${tail}` },
+        },
+        {
+          name: 'a long array wildcard',
+          route: '/files/{*path}',
+          path: `/files/${tail}/b`,
+          options: { wildcardFormat: 'array' as const },
+          params: { path: [tail, 'b'] },
+        },
+      ])('should match $name', ({ route, path, options, params }) => {
+        expect(match(route, options)(path)).toStrictEqual({ match: true, path, params });
+      });
+
+      it.each([
+        { name: 'a line feed', path: `/files/${tail}\n` },
+        { name: 'a line separator', path: `/files/${tail}\u2028` },
+        { name: 'another leading literal', path: `/other/${tail}` },
+      ])('should not match a long wildcard with $name', ({ path }) => {
+        expect(match('/files/{*path}')(path)).toStrictEqual({ match: false, params: null });
+      });
+
+      it('should not decode params of a long path the pattern rejects', () => {
+        const matcher = match('/files/{name}/{*rest}', { decode: true });
+
+        expect(matcher(`/files/%E0%A4%A/${tail}\n`)).toStrictEqual({ match: false, params: null });
+        expect(() => matcher(`/files/%E0%A4%A/${tail}`)).toThrow(URIError);
+      });
+    });
+
+    it('should call a custom decoder with each raw value alone', () => {
+      const calls: unknown[][] = [];
+      const decode = function (this: unknown, ...args: string[]): string {
+        calls.push([this, ...args]);
+
+        return args[0]!.toUpperCase();
+      };
+
+      expect(match('/u/{a}/{*rest}', { decode })('/u/x/y/z')).toStrictEqual({
+        match: true,
+        path: '/u/x/y/z',
+        params: { a: 'X', rest: 'Y/Z' },
+      });
+      expect(match('/u/{*rest}', { decode, wildcardFormat: 'array' })('/u/y/z')).toStrictEqual({
+        match: true,
+        path: '/u/y/z',
+        params: { rest: ['Y', 'Z'] },
+      });
+      expect(calls).toStrictEqual([
+        [undefined, 'x'],
+        [undefined, 'y/z'],
+        [undefined, 'y'],
+        [undefined, 'z'],
+      ]);
+    });
+
+    it('should leave a constraint pattern that escapes its group to the regex', () => {
+      const inject = createConstraint({
+        parse: () => undefined,
+        verify: () => undefined,
+        toRegExp: () => 'a)|(?:b',
+      });
+
+      expect(match('/files/{x:inject}', { constraints: { inject } })('/zzb')).toStrictEqual({
+        match: true,
+        path: 'b',
+        params: {},
+      });
+    });
+
+    it('should keep the case of the matched path', () => {
+      expect(match('/health')('/HEALTH/')).toStrictEqual({
+        match: true,
+        path: '/HEALTH/',
+        params: {},
+      });
+    });
+
+    it('should return params with the prototype and constructor of a plain object', () => {
+      const routes: [string, string, MatchOptions?][] = [
+        ['/users/{id}', '/users/1'],
+        ['/files/{name}.{ext}', '/files/a.b'],
+        ['/users/{id:int}', '/users/1'],
+      ];
+
+      for (const [route, path, options] of routes) {
+        const { params } = match(route, options)(path);
+
+        expect(Object.getPrototypeOf(params)).toBe(Object.prototype);
+        expect(params?.constructor).toBe(Object);
+      }
+    });
+
+    it('should report an invalid constraint pattern with the named-group source', () => {
+      expect(() => match('/a/{x:regex([)}')).toThrow(
+        'Invalid regular expression: /^/a/(?<x>[)/?$/i: Unterminated character class',
+      );
+    });
+
+    it('should report a param name that is not a valid group name', () => {
+      expect(() => match('/a/{na-me}')).toThrow('Invalid capture group name');
+    });
+
+    it('should throw when a decoded value is malformed', () => {
+      expect(() => match('/users/{name}', { decode: true })('/users/%E0%A4%A')).toThrow(URIError);
+    });
+  });
+
+  it('should apply a constraint replaced after the matcher was created', () => {
+    const matcher = match('/users/{id:int}');
+
+    expect(matcher('/users/123').match).toBe(true);
+
+    registerConstraint(
+      'int',
+      createConstraint({
+        parse: () => {
+          throw new Error('rejected by the replacement');
+        },
+        verify: () => undefined,
+        toRegExp: () => '\\d+',
+      }),
+    );
+
+    expect(matcher('/users/123')).toEqual({ match: false, params: null });
+  });
+
+  it.each([
     { pattern: '/u/{id}/edit', path: '/u/edit' },
     { pattern: '/users/{id}', path: '/users' },
     { pattern: '/users/{id:int}', path: '/users' },

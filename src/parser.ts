@@ -174,23 +174,22 @@ class Parser {
 
   public parseAST(): RouteSegment[] {
     const segments: RouteSegment[] = [];
+    const paramNames = new Set<string>();
 
     while (this.peek().type !== 'EndOfInput') {
       if (this.peek().type === 'OpenBrace') {
         this.consume('OpenBrace');
 
         const segment = this.parseParameterSegment();
-        const isSegmentDuplicated = segments
-          .filter((entry) => entry.type === 'parameter')
-          .some((entry) => entry.name === segment.name);
 
-        if (isSegmentDuplicated) {
+        if (paramNames.has(segment.name)) {
           throw Error(
             `[Parser] Duplicate parameter '${segment.name}' found in the route '${this.route}'. ` +
               'Each parameter must have a unique name.',
           );
         }
 
+        paramNames.add(segment.name);
         segments.push(segment);
 
         continue;

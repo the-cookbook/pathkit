@@ -1,15 +1,17 @@
-import { is } from '../utils/is';
-
+import patternTest from '../utils/pattern-test';
 import { PathKitError } from '../errors';
-import type { ConstraintValidation } from '../contracts';
+import type { ConstraintTest, ConstraintValidation } from '../contracts';
+
+const prepare = (params: string): ConstraintTest => {
+  const test = patternTest(`^(?:${regex.toRegExp(params)})$`);
+
+  return params.trim() ? test : () => false;
+};
 
 const regex: ConstraintValidation = (paramName, value, params) => {
   regex.verify(paramName, params);
 
-  const source = regex.toRegExp(params);
-  const regExp = new RegExp(`^(?:${source})$`);
-
-  if (is.nullish(value) || !params.trim() || !regExp.test(String(value))) {
+  if (!prepare(params)(value)) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" failed to match the regular expression ${params}'`,
       'constraint-violation',
@@ -41,5 +43,7 @@ regex.toRegExp = (params) => {
 
   return sanitized;
 };
+
+regex.prepare = prepare;
 
 export default regex;

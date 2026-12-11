@@ -1,12 +1,14 @@
-import { is } from '../utils/is';
+import patternTest from '../utils/pattern-test';
 import { typeOf } from '../utils/type-of';
 import { PathKitError } from '../errors';
-import type { ConstraintValidation } from '../contracts';
+import type { ConstraintTest, ConstraintValidation } from '../contracts';
+
+const prepare = (params: string): ConstraintTest => patternTest(`^${decimal.toRegExp(params)}$`);
 
 const decimal: ConstraintValidation = (paramName, value, params) => {
   decimal.verify(paramName, params);
 
-  if (is.nullish(value) || !new RegExp(`^${decimal.toRegExp(params)}$`).test(String(value))) {
+  if (!prepare(params)(value)) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" must be a decimal number, instead got '${typeOf(value)}'`,
       'constraint-violation',
@@ -29,5 +31,7 @@ decimal.verify = (paramName, params) => {
 decimal.toRegExp = () => {
   return '-?\\d+(?:\\.\\d+)?';
 };
+
+decimal.prepare = prepare;
 
 export default decimal;

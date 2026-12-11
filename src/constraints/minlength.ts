@@ -1,13 +1,19 @@
 import { is } from '../utils/is';
 import { PathKitError } from '../errors';
-import type { ConstraintValidation } from '../contracts';
+import type { ConstraintTest, ConstraintValidation } from '../contracts';
+
+const prepare = (params: string): ConstraintTest => {
+  const minLength = +params;
+
+  return (value) => !is.nullish(value) && value.toString().length >= minLength;
+};
 
 const minlength: ConstraintValidation = (paramName, value, params) => {
   minlength.verify(paramName, params);
 
-  const minLength = +params;
+  if (!prepare(params)(value)) {
+    const minLength = +params;
 
-  if (is.nullish(value) || value.toString().length < minLength) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" must have min legth of ${minLength.toString()} chars, instead got '${String(value).length.toString()}'`,
       'constraint-violation',
@@ -45,5 +51,7 @@ minlength.verify = (paramName, params) => {
 minlength.toRegExp = () => {
   return '.*';
 };
+
+minlength.prepare = prepare;
 
 export default minlength;

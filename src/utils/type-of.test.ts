@@ -176,7 +176,7 @@ describe('typeOf', () => {
       Object.prototype.toString = () => '[object]';
 
       try {
-        expect(typeOf('hello')).toBe('unknown');
+        expect(typeOf({})).toBe('unknown');
       } finally {
         Object.prototype.toString = originalToString;
       }
@@ -189,7 +189,21 @@ describe('typeOf', () => {
       Object.prototype.toString = () => '[object ]';
 
       try {
-        expect(typeOf('hello')).toBe('unknown');
+        expect(typeOf({})).toBe('unknown');
+      } finally {
+        Object.prototype.toString = originalToString;
+      }
+    });
+
+    it('should resolve primitives without Object.prototype.toString', () => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const originalToString = Object.prototype.toString;
+
+      Object.prototype.toString = () => '[object ]';
+
+      try {
+        expect(typeOf('hello')).toBe('string');
+        expect(typeOf(10n)).toBe('bigint');
       } finally {
         Object.prototype.toString = originalToString;
       }
