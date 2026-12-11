@@ -74,11 +74,16 @@ export default [
   },
   {
     input: declarationEntries,
-    output: {
-      dir: 'dist',
-      format: 'esm',
-      entryFileNames: '[name].d.ts',
-    },
+    // CommonJS consumers get `.d.cts` types: `.d.ts` files in this `"type": "module"` package describe ES modules.
+    output: [
+      { dir: 'dist', format: 'esm', entryFileNames: '[name].d.ts' },
+      {
+        dir: 'dist',
+        format: 'esm',
+        entryFileNames: '[name].d.cts',
+        chunkFileNames: '[name]-[hash].d.cts',
+      },
+    ],
     plugins: [dts()],
   },
 ];

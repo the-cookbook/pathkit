@@ -24,34 +24,64 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./compile": {
-      "types": "./dist/compile.d.ts",
-      "import": "./dist/compile.js",
-      "require": "./dist/compile.cjs"
+      "import": {
+        "types": "./dist/compile.d.ts",
+        "default": "./dist/compile.js"
+      },
+      "require": {
+        "types": "./dist/compile.d.cts",
+        "default": "./dist/compile.cjs"
+      }
     },
     "./match": {
-      "types": "./dist/match.d.ts",
-      "import": "./dist/match.js",
-      "require": "./dist/match.cjs"
+      "import": {
+        "types": "./dist/match.d.ts",
+        "default": "./dist/match.js"
+      },
+      "require": {
+        "types": "./dist/match.d.cts",
+        "default": "./dist/match.cjs"
+      }
     },
     "./tokenize": {
-      "types": "./dist/tokenize.d.ts",
-      "import": "./dist/tokenize.js",
-      "require": "./dist/tokenize.cjs"
+      "import": {
+        "types": "./dist/tokenize.d.ts",
+        "default": "./dist/tokenize.js"
+      },
+      "require": {
+        "types": "./dist/tokenize.d.cts",
+        "default": "./dist/tokenize.cjs"
+      }
     },
     "./validate-route": {
-      "types": "./dist/validate-route.d.ts",
-      "import": "./dist/validate-route.js",
-      "require": "./dist/validate-route.cjs"
+      "import": {
+        "types": "./dist/validate-route.d.ts",
+        "default": "./dist/validate-route.js"
+      },
+      "require": {
+        "types": "./dist/validate-route.d.cts",
+        "default": "./dist/validate-route.cjs"
+      }
     },
     "./constraints": {
-      "types": "./dist/constraints/index.d.ts",
-      "import": "./dist/constraints/index.js",
-      "require": "./dist/constraints/index.cjs"
+      "import": {
+        "types": "./dist/constraints/index.d.ts",
+        "default": "./dist/constraints/index.js"
+      },
+      "require": {
+        "types": "./dist/constraints/index.d.cts",
+        "default": "./dist/constraints/index.cjs"
+      }
     },
     "./package.json": "./package.json"
   },
