@@ -129,12 +129,14 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [Error Codes](#error-codes)
 - [Migrating from v1](#migrating-from-v1)
   - [Unmatched Optional Params Are Left Out](#unmatched-optional-params-are-left-out)
+  - [Errors Are Named PathKitError](#errors-are-named-pathkiterror)
   - [Text Before an Optional Param Stays Required](#text-before-an-optional-param-stays-required)
   - [Params Are Typed From the Route](#params-are-typed-from-the-route)
   - [Constraint Declarations Are Checked When a Route Is Created](#constraint-declarations-are-checked-when-a-route-is-created)
   - [Numeric Params Take Plain Digits Only](#numeric-params-take-plain-digits-only)
   - [`minlength` and `maxlength` Stay Within One Segment](#minlength-and-maxlength-stay-within-one-segment)
   - [New `hex` and `length` Constraints](#new-hex-and-length-constraints)
+  - [Corrected Error Messages](#corrected-error-messages)
   - [Constraints Are Resolved When a Route Is Created](#constraints-are-resolved-when-a-route-is-created)
 - [Examples](#examples)
 - [Design Goals](#design-goals)
@@ -248,46 +250,46 @@ The goal is to provide a powerful and expressive route syntax for JavaScript and
 
 # Performance
 
-pathkit is benchmarked against `path-to-regexp` 9.0.1 on equivalent routes: neither decodes nor encodes values unless the row says so, and pathkit builds paths with `prune: false` where `path-to-regexp` gives the same output, since it does not prune. Each figure is the median of three runs; higher is faster. Each ratio is pathkit's throughput divided by `path-to-regexp`'s.
+pathkit is benchmarked against `path-to-regexp` 9.0.1 on equivalent routes: neither decodes nor encodes values unless the row says so, and pathkit builds paths with `prune: false` where `path-to-regexp` gives the same output, since it does not prune. Each figure is the median of five runs; higher is faster. Each ratio is pathkit's median throughput divided by `path-to-regexp`'s.
 
 | Scenario                            | pathkit, Node 22 (M ops/s) | path-to-regexp, Node 22 (M ops/s) | Ratio, Node 22 | Ratio, Node 20 |
 | ----------------------------------- | -------------------------- | --------------------------------- | -------------- | -------------- |
-| Match: static route                 | 18.38                      | 15.35                             | 1.20x          | 1.32x          |
-| Match: single parameter             | 12.49                      | 10.71                             | 1.17x          | 1.11x          |
-| Match: multiple parameters          | 8.70                       | 8.57                              | 1.02x          | 0.99x          |
-| Match: optional parameter (omitted) | 16.46                      | 15.22                             | 1.08x          | 1.10x          |
-| Match: wildcard                     | 12.60                      | 10.79                             | 1.17x          | 1.13x          |
-| Match: long wildcard (50 segments)  | 7.24                       | 3.50                              | 2.07x          | 2.12x          |
-| Match: custom delimiter             | 8.68                       | 8.31                              | 1.04x          | 1.00x          |
-| Match: decoded parameter            | 5.83                       | 5.51                              | 1.06x          | 1.06x          |
-| Match: failed match                 | 20.67                      | 19.33                             | 1.07x          | 1.09x          |
-| Build: single parameter             | 18.83                      | 15.15                             | 1.24x          | 1.13x          |
-| Build: multiple parameters          | 13.33                      | 10.94                             | 1.22x          | 1.15x          |
-| Build: optional parameter (omitted) | 13.74                      | 8.53                              | 1.61x          | 1.36x          |
-| Build: wildcard                     | 15.83                      | 14.76                             | 1.07x          | 1.10x          |
-| Build: long wildcard (50 segments)  | 17.27                      | 15.56                             | 1.11x          | 1.08x          |
-| Build: custom delimiter             | 13.51                      | 11.44                             | 1.18x          | 1.10x          |
-| Build: encoded parameters           | 4.85                       | 4.62                              | 1.05x          | 1.06x          |
-| Parse a route                       | 2.20                       | 1.67                              | 1.31x          | 1.30x          |
-| Create a matcher                    | 0.94                       | 0.69                              | 1.35x          | 1.41x          |
-| Create a path builder               | 1.84                       | 1.60                              | 1.15x          | 1.14x          |
+| Match: static route                 | 18.57                      | 15.46                             | 1.20x          | 1.33x          |
+| Match: single parameter             | 13.59                      | 11.13                             | 1.22x          | 1.16x          |
+| Match: multiple parameters          | 9.72                       | 9.07                              | 1.07x          | 1.07x          |
+| Match: optional parameter (omitted) | 17.30                      | 15.83                             | 1.09x          | 1.09x          |
+| Match: wildcard                     | 13.39                      | 10.49                             | 1.28x          | 1.13x          |
+| Match: long wildcard (50 segments)  | 7.89                       | 3.56                              | 2.22x          | 2.08x          |
+| Match: custom delimiter             | 9.58                       | 8.38                              | 1.14x          | 1.00x          |
+| Match: decoded parameter            | 5.74                       | 5.37                              | 1.07x          | 1.07x          |
+| Match: failed match                 | 20.71                      | 19.59                             | 1.06x          | 1.12x          |
+| Build: single parameter             | 18.86                      | 14.87                             | 1.27x          | 1.17x          |
+| Build: multiple parameters          | 13.24                      | 11.02                             | 1.20x          | 1.14x          |
+| Build: optional parameter (omitted) | 13.75                      | 8.64                              | 1.59x          | 1.42x          |
+| Build: wildcard                     | 16.79                      | 14.84                             | 1.13x          | 1.13x          |
+| Build: long wildcard (50 segments)  | 17.42                      | 15.55                             | 1.12x          | 1.14x          |
+| Build: custom delimiter             | 13.61                      | 11.23                             | 1.21x          | 1.14x          |
+| Build: encoded parameters           | 4.97                       | 4.68                              | 1.06x          | 1.05x          |
+| Parse a route                       | 2.19                       | 1.68                              | 1.30x          | 1.32x          |
+| Create a matcher                    | 0.92                       | 0.68                              | 1.34x          | 1.32x          |
+| Create a path builder               | 1.83                       | 1.59                              | 1.15x          | 1.14x          |
 
-On Node 20, matching multiple params and matching with a custom delimiter run at parity with `path-to-regexp`: single runs range from 0.96x to 1.05x and from 0.89x to 1.01x. Every other row is faster on both versions.
+On Node 20, matching with a custom delimiter runs at parity with `path-to-regexp`: single runs range from 0.68x to 1.56x. Every other row is faster on both versions.
 
 Constraints, pruning and rejection have no `path-to-regexp` equivalent:
 
 | pathkit only                                    | Node 22 (M ops/s) | Node 20 (M ops/s) |
 | ----------------------------------------------- | ----------------- | ----------------- |
-| Match `/users/{id}`                             | 14.15             | 16.52             |
-| Match `/users/{id:int}`                         | 9.35              | 10.07             |
-| Match `/users/{id:int:range(1,100)}`            | 7.81              | 8.21              |
-| Reject `/users/abc` for `{id:int}`              | 19.95             | 23.22             |
-| Reject `/users/500` for `{id:int:range(1,100)}` | 8.51              | 9.36              |
-| Build `/users/{id}`                             | 12.86             | 13.91             |
-| Build `/users/{id:int}`                         | 12.17             | 12.53             |
-| Build `/users/{id:int:range(1,100)}`            | 10.46             | 10.51             |
-| Build two params, `prune: all` (default)        | 12.10             | 12.44             |
-| Build two params, `prune: false`                | 13.08             | 15.20             |
+| Match `/users/{id}`                             | 14.70             | 16.20             |
+| Match `/users/{id:int}`                         | 10.59             | 11.00             |
+| Match `/users/{id:int:range(1,100)}`            | 7.78              | 7.69              |
+| Reject `/users/abc` for `{id:int}`              | 20.24             | 22.79             |
+| Reject `/users/500` for `{id:int:range(1,100)}` | 9.04              | 9.15              |
+| Build `/users/{id}`                             | 13.13             | 13.49             |
+| Build `/users/{id:int}`                         | 12.22             | 11.90             |
+| Build `/users/{id:int:range(1,100)}`            | 10.29             | 8.80              |
+| Build two params, `prune: all` (default)        | 12.54             | 12.47             |
+| Build two params, `prune: false`                | 14.50             | 14.79             |
 
 Minified and gzipped, all entries together take 7.7 KB as ES modules and 7.8 KB as CommonJS.
 
@@ -614,7 +616,7 @@ toPage({ type: 'settings' });
 
 // Type error: '"settings"' is not assignable to '"home" | "dashboard"'
 // At runtime, throws:
-// Parameter "type" must be one of: home, dashboard
+// [Constraint] Parameter "type" must be one of: home, dashboard, instead got 'settings'
 ```
 
 Invalid constraint declarations, such as `{id:range(a,b)}`, and constraints that are not registered throw when `compile()` creates the builder.
@@ -1057,7 +1059,7 @@ Returns:
 }
 ```
 
-A delimiter can be longer than one character. A param value can then contain part of it: with `delimiter: '::'`, `match('a::{id}')` matches `a::b:c` with `id: 'b:c'`. An empty delimiter makes the route match as written, with no trailing delimiter.
+A delimiter can be longer than one character. A param value can then contain part of it, but not end with it: with `delimiter: '::'`, `match('a::{id}')` matches `a::b:c` with `id: 'b:c'`. An empty delimiter makes the route match as written, with no trailing delimiter.
 
 The delimiter is also used when splitting wildcard params with `wildcardFormat: 'array'`.
 
@@ -1554,7 +1556,7 @@ Invalid routes throw descriptive errors.
 validateRoute('/users/{id:unknown}');
 
 // Error:
-// [Constraint]: Unknown constraint type: "unknown"
+// [Constraint]: Unknown constraint type: "unknown" for route pattern "/users/{id:unknown}"
 ```
 
 ---
@@ -1602,7 +1604,7 @@ Validates that a parameter is a decimal.
 ### Example
 
 ```txt
-/products/by-price/{price:decimal}
+/products/{price:decimal}
 ```
 
 ### Valid
@@ -2113,7 +2115,7 @@ Validates that a parameter matches a custom regular expression.
   Example:
 
   ```txt
-  /posts/{slug:regex(/[a-z0-9-]+/)} // ERROR
+  /posts/{slug:regex(/[a-z0-9-]+/)} // WRONG: the slashes become part of the pattern
   /posts/{slug:regex([a-z0-9-]+)} // CORRECT
   ```
 
@@ -2475,7 +2477,7 @@ import compile from '@cookbook/pathkit/compile';
 
 # Error Handling
 
-All validation and parsing errors thrown by pathkit are `PathKitError` instances. `PathKitError` extends `Error`, keeps the same descriptive messages and adds a machine-readable `code` and, when known, the `param` name.
+All validation and parsing errors thrown by pathkit are `PathKitError` instances. `PathKitError` extends `Error`, keeps the same descriptive messages and adds a machine-readable `code` and, when known, the `param` name. Its `name` is `'PathKitError'`, so logs and stack traces read `PathKitError: ...`.
 
 ```ts
 import { compile, PathKitError } from '@cookbook/pathkit';
@@ -2504,6 +2506,8 @@ try {
 
 Errors thrown by custom constraints and decoders are passed through unchanged.
 
+`instanceof PathKitError` fails for an error from another copy of pathkit, as when an app loads both the ES module and the CommonJS build. Check `error.name === 'PathKitError'` and `error.code` instead to recognize errors from any copy.
+
 ## compile()
 
 `compile()` throws when it creates the builder from an invalid route pattern, an invalid constraint declaration or a constraint that is not registered. The builder throws when required params are missing or provided params do not satisfy constraints.
@@ -2515,7 +2519,7 @@ A required param is missing when its value is `null`, `undefined`, `''` or an ar
 ```
 
 ```txt
-Parameter "page" must be one of: home, dashboard
+[Constraint] Parameter "page" must be one of: home, dashboard, instead got 'settings'
 ```
 
 ## match()
@@ -2556,11 +2560,11 @@ Decode errors are always thrown when `decode` is enabled. They are not converted
 Invalid route patterns and invalid constraint declarations throw.
 
 ```txt
-[Tokenize] Invalid route pattern: Unexpected token
+[Tokenize] Invalid route pattern: [Parser] Expected closing brace "}" on '/users/{id'
 ```
 
 ```txt
-[Constraint]: Unknown constraint type: "unknown"
+[Constraint]: Unknown constraint type: "unknown" for route pattern "/users/{id:unknown}"
 ```
 
 ---
@@ -2581,6 +2585,10 @@ match('/search/{term?}')('/search').params;
 ```
 
 Reading `params.term` still gives `undefined`. Only code that checks `'term' in params`, or lists `Object.keys(params)`, sees a difference.
+
+## Errors Are Named PathKitError
+
+`PathKitError` now has the name `'PathKitError'` instead of the inherited `'Error'`, so `error.name`, `String(error)` and the first line of its stack read `PathKitError: ...` instead of `Error: ...`. Messages, codes and `instanceof` checks are unchanged. Update code that compares `error.name` with `'Error'`, or log snapshots that include the name.
 
 ## Text Before an Optional Param Stays Required
 
@@ -2640,6 +2648,10 @@ In v1, `minlength` and `maxlength` gave `match()` the pattern `.*`, so a non-str
 ## New `hex` and `length` Constraints
 
 `hex` and `length` are now built in. A constraint you register under one of these names still replaces the built-in one, but its params get the built-in types (`string` for `hex`). Pass it in the `constraints` option instead to keep the base type.
+
+## Corrected Error Messages
+
+Three error messages lose typos: the `regex` message no longer ends with a stray `'`, `minlength` and `maxlength` say `must have a min length of` and `must have a max length of` instead of `must have min legth of` and `must have max legth of`, and their param check says `greater than or equal to 1` instead of `greather or equal to 1`.
 
 ## Constraints Are Resolved When a Route Is Created
 
