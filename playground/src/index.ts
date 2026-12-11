@@ -390,14 +390,125 @@ assertEqual(
   'routes created later should use the replaced constraint',
 );
 
-// v2: int rejects non-integers when building paths.
+// v2: numeric params take plain digits only, so every path compile() builds is one match() accepts.
+for (const id of [3.14, '1e3', '0x10', ' 42']) {
+  assertThrows(
+    () => {
+      compile<string>('/users/{id:int}')({ id });
+    },
+    `[Constraint] Parameter "id" must be an integer written as plain digits (like 42 or -7), instead got '${String(id)}'`,
+    `compile() should reject ${String(id)} for an int param`,
+  );
+}
+
 assertThrows(
   () => {
-    compile<string>('/users/{id:int}')({ id: 3.14 });
+    compile('/items/{n:min(1)}')({ n: '0x10' });
   },
-  `[Constraint] Parameter "id" must be an integer, instead got '3.14'`,
-  'compile() should reject a non-integer for an int param',
+  `[Constraint] Parameter "n" must be a number written as plain digits (like 42 or -1.5), instead got '0x10'`,
+  'compile() should reject hex text for a min param',
 );
+
+assertEqual(
+  match('/temp/{n:range(-5,5)}')('/temp/-3'),
+  { match: true, path: '/temp/-3', params: { n: '-3' } },
+  'match() should match negative values for range',
+);
+
+// v2: matched numeric params are numeric text, so they pass back into compile().
+const issueRoute = '/projects/{projectId:int}/issues/{issueId:int}';
+const issue = match(issueRoute)('/projects/12/issues/99');
+
+if (issue.match) {
+  const projectId: `${number}` = issue.params.projectId;
+
+  assertEqual(
+    compile(issueRoute)(issue.params),
+    '/projects/12/issues/99',
+    'matched params should build the same path',
+  );
+  assertEqual(projectId, '12', 'match() should type int params as numeric text');
+}
+
+// v2: hex and length constraints.
+const objectIdRoute = '/orders/{id:hex:length(24)}';
+
+assertEqual(
+  match(objectIdRoute)('/orders/507f1f77bcf86cd799439011'),
+  {
+    match: true,
+    path: '/orders/507f1f77bcf86cd799439011',
+    params: { id: '507f1f77bcf86cd799439011' },
+  },
+  'hex:length(24) should match an ObjectId',
+);
+assertEqual(
+  match(objectIdRoute)('/orders/507f1f77bcf86cd79943901'),
+  { match: false, params: null },
+  'hex:length(24) should reject a shorter id',
+);
+assertEqual(
+  compile('/tx/0x{hash:hex}')({ hash: '1a2B' }),
+  '/tx/0x1a2B',
+  'hex should build paths with the prefix in the route',
+);
+assertThrows(
+  () => {
+    compile<string>('/tx/0x{hash:hex}')({ hash: 255 });
+  },
+  `[Constraint] Parameter "hash" must be a string of hexadecimal digits, instead got 'number'`,
+  'hex should reject numbers',
+);
+
+const hexTypeErrors = (): void => {
+  // @ts-expect-error: hex takes strings only
+  compile('/tx/0x{hash:hex}')({ hash: 255 });
+};
+
+void hexTypeErrors;
+
+// v2: minlength and maxlength keep a param within one segment.
+assertEqual(
+  match('/u/{name:minlength(3)}')('/u/abc/def'),
+  { match: false, params: null },
+  'minlength should not match across a slash',
+);
+assertEqual(
+  match('/u/{name:maxlength(5)}')('/u/'),
+  { match: false, params: null },
+  'maxlength should not match an empty value',
+);
+
+// v2: empty values and constraint patterns.
+assertEqual(
+  compile('/page/{id:uuid?}')({ id: '' }),
+  '/page',
+  'compile() should leave out an empty optional param without checking its constraints',
+);
+assertEqual(
+  match('/posts/{*page:decimal?}', { strict: true })('/posts/'),
+  { match: true, path: '/posts/', params: {} },
+  'match() should leave out an empty optional param without checking its constraints',
+);
+assertEqual(
+  match('/x/{n:regex(\\d*):int}')('/x/'),
+  { match: false, params: null },
+  'int should reject an empty value',
+);
+assertThrows(
+  () => {
+    match('/a/{x:regex(?:abc)}');
+  },
+  'Invalid regular expression: /^/a/(?<x>?:abc)/?$/i: Nothing to repeat',
+  'match() should reject a constraint pattern that starts with ?',
+);
+
+const listTypeErrors = (): void => {
+  // @ts-expect-error: 1 prints as '1', which is not a listed value
+  compile('/archive/{month:list(01|02|12)}')({ month: 1 });
+};
+
+void listTypeErrors;
 
 resetConstraints();
 
