@@ -7,9 +7,11 @@ try {
 }
 
 try {
-  const userPath = compile('/users/{id:int}');
+  // Input from outside the code, such as a form, is typed as a plain string.
+  const input: string = 'abc';
+  const userPath = compile('/users/{id:int}' as string);
 
-  userPath({ id: 'abc' });
+  userPath({ id: input });
 } catch (error) {
   console.error('Invalid compile params:', error);
 }

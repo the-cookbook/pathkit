@@ -3,7 +3,7 @@ import { match, createConstraint, registerConstraint, resetConstraints } from '@
 const allowedTenants = new Set(['acme', 'globex', 'initech']);
 
 const tenant = createConstraint({
-  parse: (paramName, value, params) => {
+  parse: (paramName, value) => {
     if (typeof value !== 'string' || !allowedTenants.has(value)) {
       throw new Error(`Parameter "${paramName}" is not a valid tenant`);
     }

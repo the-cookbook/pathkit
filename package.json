@@ -59,7 +59,7 @@
     "prepack": "npm run build",
     "prepare": "husky",
     "clean": "rimraf dist coverage",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p examples",
     "build": "rimraf dist && rollup -c && rimraf dist/types && node scripts/check-dist.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -7,7 +7,7 @@ import {
 } from '@cookbook/pathkit';
 
 const slug = createConstraint({
-  parse: (paramName, value, params) => {
+  parse: (paramName, value) => {
     if (typeof value !== 'string' || !/^[a-z0-9-]+$/.test(value)) {
       throw new Error(`Parameter "${paramName}" must be a valid slug`);
     }

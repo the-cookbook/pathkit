@@ -8,7 +8,7 @@ import {
 } from '@cookbook/pathkit';
 
 const noop = createConstraint({
-  parse: (paramName, value, params) => {},
+  parse: () => undefined,
   verify: () => undefined,
   toRegExp: () => '[^/]+',
 });
