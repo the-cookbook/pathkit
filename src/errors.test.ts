@@ -26,15 +26,38 @@ const constraint = (name: string) => {
 };
 
 describe('PathKitError', () => {
-  it('should keep the Error name, message and prototype chain', () => {
+  it('should keep the message and prototype chain', () => {
     const error = new PathKitError('[Compile] boom', 'missing-param', 'id');
 
     expect(error).toBeInstanceOf(Error);
     expect(error).toBeInstanceOf(PathKitError);
-    expect(error.name).toBe('Error');
     expect(error.message).toBe('[Compile] boom');
-    expect(String(error)).toBe('Error: [Compile] boom');
     expect(error).toMatchObject({ code: 'missing-param', param: 'id' });
+  });
+
+  it('should be named PathKitError in its name, string and stack', () => {
+    const error = new PathKitError('[Compile] boom', 'missing-param', 'id');
+
+    expect(error.name).toBe('PathKitError');
+    expect(String(error)).toBe('PathKitError: [Compile] boom');
+    expect(error.stack?.startsWith('PathKitError: [Compile] boom\n')).toBe(true);
+  });
+
+  it('should keep name off the instance, like other errors', () => {
+    const error = new PathKitError('boom', 'missing-param');
+
+    expect(Object.hasOwn(error, 'name')).toBe(false);
+    expect(Object.keys(error)).toEqual(['code', 'param']);
+    expect(JSON.stringify(error)).toBe('{"code":"missing-param"}');
+  });
+
+  it('should let an instance change its name', () => {
+    const error = new PathKitError('boom', 'missing-param');
+
+    error.name = 'Custom';
+
+    expect(String(error)).toBe('Custom: boom');
+    expect(PathKitError.prototype.name).toBe('PathKitError');
   });
 
   it('should leave param undefined when not provided', () => {
@@ -98,6 +121,30 @@ describe('PathKitError', () => {
     ).toMatchObject({
       code: 'constraint-violation',
       param: 'p',
+    });
+  });
+
+  it.each([
+    ['regex', '^a$', 'b', 'failed to match the regular expression ^a$'],
+    ['minlength', '3', 'a', "must have a min length of 3 chars, instead got '1'"],
+    ['maxlength', '1', 'abc', "must have a max length of 1 chars, instead got '3'"],
+  ])('should spell the %s message', (name, params, value, message) => {
+    expect(
+      capture(() => {
+        constraint(name)('p', value, params);
+      }),
+    ).toMatchObject({
+      message: `[Constraint] Parameter "p" ${message}`,
+    });
+  });
+
+  it.each(['minlength', 'maxlength'])('should spell the %s parameter message', (name) => {
+    expect(
+      capture(() => {
+        constraint(name).verify('p', '0');
+      }),
+    ).toMatchObject({
+      message: '[Constraint] Parameter "p" requires a value greater than or equal to 1',
     });
   });
 

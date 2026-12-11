@@ -15,7 +15,7 @@ const maxlength: ConstraintValidation = (paramName, value, params) => {
     const maxLength = +params;
 
     throw new PathKitError(
-      `[Constraint] Parameter "${paramName}" must have max legth of ${maxLength.toString()} chars, instead got '${String(value).length.toString()}'`,
+      `[Constraint] Parameter "${paramName}" must have a max length of ${maxLength.toString()} chars, instead got '${String(value).length.toString()}'`,
       'constraint-violation',
       paramName,
     );
@@ -41,7 +41,7 @@ maxlength.verify = (paramName, params) => {
 
   if (+params <= 0) {
     throw new PathKitError(
-      `[Constraint] Parameter "${paramName}" requires a value greather or equal to 1`,
+      `[Constraint] Parameter "${paramName}" requires a value greater than or equal to 1`,
       'invalid-constraint',
       paramName,
     );

@@ -42,10 +42,10 @@ describe('constraints/minlength', () => {
     it('should throw when zero or negative number constraint value is provided', () => {
       expect(() => {
         minlength.verify('page', '0');
-      }).toThrow(/requires a value greather or equal to 1/);
+      }).toThrow(/requires a value greater than or equal to 1/);
       expect(() => {
         minlength.verify('page', '-1');
-      }).toThrow(/requires a value greather or equal to 1/);
+      }).toThrow(/requires a value greater than or equal to 1/);
     });
   });
 

@@ -13,7 +13,7 @@ const regex: ConstraintValidation = (paramName, value, params) => {
 
   if (!prepare(params)(value)) {
     throw new PathKitError(
-      `[Constraint] Parameter "${paramName}" failed to match the regular expression ${params}'`,
+      `[Constraint] Parameter "${paramName}" failed to match the regular expression ${params}`,
       'constraint-violation',
       paramName,
     );

@@ -56,10 +56,10 @@ describe('constraints/min', () => {
     it('should not throw when zero or negative number constraint value is provided', () => {
       expect(() => {
         min.verify('page', '0');
-      }).not.toThrow(/requires a value greather or equal to 1/);
+      }).not.toThrow(/requires a value greater than or equal to 1/);
       expect(() => {
         min.verify('page', '-1');
-      }).not.toThrow(/requires a value greather or equal to 1/);
+      }).not.toThrow(/requires a value greater than or equal to 1/);
     });
   });
 

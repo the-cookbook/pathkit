@@ -7,8 +7,17 @@ type PathKitErrorCode =
   | 'missing-param'
   | 'invalid-param';
 
-// `name` is intentionally inherited ('Error') so messages, stack headers and snapshots stay unchanged.
 class PathKitError extends Error {
+  // On the prototype and not enumerable, like `Error.prototype.name`. It names the error where
+  // `instanceof` cannot, as when an app loads both the ESM and the CommonJS build.
+  static {
+    Object.defineProperty(this.prototype, 'name', {
+      value: 'PathKitError',
+      writable: true,
+      configurable: true,
+    });
+  }
+
   readonly code: PathKitErrorCode;
   readonly param: string | undefined;
 
