@@ -1,12 +1,15 @@
 import tokenize from './tokenize';
-import validateConstraints, { prepareConstraints } from './validate-constraints';
+import validateConstraints, {
+  prepareConstraints,
+  type PreparedSegment,
+} from './validate-constraints';
 import { PathKitError } from './errors';
 import { createConstraintResolver } from './utils/get-constraint';
 import { isParameterToken } from './utils/segment-filters';
 import { is } from './utils/is';
 import { typeOf } from './utils/type-of';
 import escapeRegex from './utils/escape-regex';
-import type { ConstraintOptions, ParameterSegment, TypeOrArray } from './contracts';
+import type { ConstraintOptions, TypeOrArray } from './contracts';
 import type { BuildPath, ScopedConstraints, ValidRoute } from './route-params';
 
 interface CompileOptions {
@@ -119,7 +122,7 @@ const compile = ((
   const encodeValue = encode === true ? encodeURIComponent : encode || undefined;
   const resolveConstraint = createConstraintResolver(constraints);
   const doubled = delimiter.repeat(2);
-  const parts: (string | ParameterSegment)[] = [];
+  const parts: (string | PreparedSegment)[] = [];
   let checkValues = Boolean(prune) && delimiter.length === 1;
 
   for (let i = 0; i < segments.length; i++) {
@@ -144,7 +147,7 @@ const compile = ((
     (!value.includes(delimiter) ||
       !(value.startsWith(delimiter) || value.endsWith(delimiter) || hasDoubled(value)));
 
-  const buildParam = (segment: ParameterSegment, params: CompileParams): string => {
+  const buildParam = (segment: PreparedSegment, params: CompileParams): string => {
     const { name, optional } = segment;
     const rawValue = params[name];
 
@@ -181,7 +184,7 @@ const compile = ((
     }
 
     if (segment.constraints.length) {
-      validateConstraints(name, value, segment.constraints, resolveConstraint);
+      validateConstraints(name, value, segment.constraints);
     }
 
     return encodeValue

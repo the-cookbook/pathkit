@@ -1,10 +1,12 @@
 import compile, { type CompileOptions } from './compile';
 import match from './match';
+import int from './constraints/int';
 import {
   createConstraint,
   hasConstraint,
   registerConstraint,
   resetConstraints,
+  unregisterConstraint,
 } from './constraints/registry';
 import type { TypeOrArray } from './contracts';
 
@@ -187,23 +189,82 @@ describe('compile()', () => {
     });
   });
 
-  it('should apply a constraint replaced after the builder was created', () => {
-    const toPath = compile('/users/{id:int}');
+  describe('constraint lookup', () => {
+    it('should keep the constraint resolved when the builder was created', () => {
+      const toPath = compile('/users/{id:int}');
 
-    expect(toPath({ id: 1 })).toBe('/users/1');
+      registerConstraint(
+        'int',
+        createConstraint({
+          parse: () => {
+            throw new Error('rejected by the replacement');
+          },
+          verify: () => undefined,
+          toRegExp: () => '\\d+',
+        }),
+      );
 
-    registerConstraint(
-      'int',
-      createConstraint({
-        parse: () => {
-          throw new Error('rejected by the replacement');
-        },
-        verify: () => undefined,
-        toRegExp: () => '\\d+',
-      }),
+      expect(toPath({ id: 1 })).toBe('/users/1');
+      // @ts-expect-error: tests the runtime error for input the types reject
+      expect(() => toPath({ id: 'x' })).toThrow('Parameter "id" must be a number');
+      expect(() => compile('/users/{id:int}')({ id: 1 })).toThrow('rejected by the replacement');
+    });
+
+    it('should require a constraint to be registered before the builder is created', () => {
+      expect(() => compile('/users/{id:late}')).toThrow('Unknown constraint type: late');
+
+      registerConstraint('late', int);
+
+      expect(compile('/users/{id:late}')({ id: 1 })).toBe('/users/1');
+    });
+
+    it('should keep a constraint unregistered after the builder was created', () => {
+      registerConstraint('late', int);
+
+      const toPath = compile('/users/{id:late}');
+
+      unregisterConstraint('late');
+
+      expect(toPath({ id: 1 })).toBe('/users/1');
+      expect(() => toPath({ id: 'x' })).toThrow('Parameter "id" must be a number');
+    });
+
+    it.each([
+      { route: '/users/{id:range(a,b)}', message: "Constraint 'range' declared for 'id' expects" },
+      { route: '/users/{id:range(a,b)?}', message: "Constraint 'range' declared for 'id' expects" },
+      { route: '/users/{id:int:min(x)}', message: "Constraint 'min' declared for 'id' requires" },
+      { route: '/users/{id:int(5)}', message: 'does not require parameter(s)' },
+      { route: '/users/{id:list()}', message: 'requires a list of allowed values' },
+    ])(
+      'should reject invalid params of $route when the builder is created',
+      ({ route, message }) => {
+        expect(() => compile(route)).toThrow(message);
+      },
     );
 
-    expect(() => toPath({ id: 1 })).toThrow('rejected by the replacement');
+    it('should reject invalid params of a scoped constraint when the builder is created', () => {
+      const scoped = createConstraint({
+        parse: () => undefined,
+        verify: () => {
+          throw new Error('scoped params rejected');
+        },
+        toRegExp: () => '',
+      });
+
+      expect(() => compile('/users/{id:scoped}', { constraints: { scoped } })).toThrow(
+        'scoped params rejected',
+      );
+    });
+
+    it('should reject an unknown constraint of an optional param when the builder is created', () => {
+      expect(() => compile('/users/{id:unknown?}')).toThrow('Unknown constraint type: unknown');
+    });
+
+    it('should check each value when params pass verify but fail prepare', () => {
+      const toPath = compile('/a/{x:regex([)}');
+
+      expect(() => toPath({ x: 'a' })).toThrow(SyntaxError);
+    });
   });
 
   it('should throw error on wrong route pattern', () => {

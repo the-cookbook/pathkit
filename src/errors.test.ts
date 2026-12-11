@@ -122,4 +122,19 @@ describe('PathKitError', () => {
       param: 'p',
     });
   });
+
+  it.each([
+    ['compile', () => compile('/u/{id:range(a,b)?}')],
+    ['match', () => match('/u/{id:range(a,b)?}')],
+    ['strict match', () => match('/u/{id:range(a,b)?}', { strict: true })],
+  ])('should report invalid-constraint when %s creates the route', (_, create) => {
+    expect(capture(create)).toMatchObject({ code: 'invalid-constraint', param: 'id' });
+  });
+
+  it.each([
+    ['compile', () => compile('/u/{id:unknown?}')],
+    ['match', () => match('/u/{id:unknown?}')],
+  ])('should report unknown-constraint when %s creates the route', (_, create) => {
+    expect(capture(create)).toMatchObject({ code: 'unknown-constraint', param: 'id' });
+  });
 });

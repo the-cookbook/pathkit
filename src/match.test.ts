@@ -1,4 +1,5 @@
 import match from './match';
+import int from './constraints/int';
 import {
   createConstraint,
   hasConstraint,
@@ -1104,23 +1105,70 @@ describe('match', () => {
     });
   });
 
-  it('should apply a constraint replaced after the matcher was created', () => {
-    const matcher = match('/users/{id:int}');
+  describe('constraint lookup', () => {
+    it('should keep the constraint resolved when the matcher was created', () => {
+      const matcher = match('/users/{id:int}');
 
-    expect(matcher('/users/123').match).toBe(true);
+      registerConstraint(
+        'int',
+        createConstraint({
+          parse: () => {
+            throw new Error('rejected by the replacement');
+          },
+          verify: () => undefined,
+          toRegExp: () => '\\d+',
+        }),
+      );
 
-    registerConstraint(
-      'int',
-      createConstraint({
-        parse: () => {
-          throw new Error('rejected by the replacement');
-        },
-        verify: () => undefined,
-        toRegExp: () => '\\d+',
-      }),
+      expect(matcher('/users/123')).toEqual({
+        match: true,
+        path: '/users/123',
+        params: { id: '123' },
+      });
+      expect(match('/users/{id:int}')('/users/123')).toEqual({ match: false, params: null });
+    });
+
+    it('should require a constraint to be registered before the matcher is created', () => {
+      expect(() => match('/users/{id:late}')).toThrow(
+        "Constraint 'late' declared for 'id' parameter is not registered",
+      );
+
+      registerConstraint('late', int);
+
+      expect(match('/users/{id:late}')('/users/123').match).toBe(true);
+    });
+
+    it('should keep a constraint unregistered after the matcher was created', () => {
+      registerConstraint('late', int);
+
+      const matcher = match('/users/{id:late}');
+
+      unregisterConstraint('late');
+
+      expect(matcher('/users/123').match).toBe(true);
+      expect(matcher('/users/abc')).toEqual({ match: false, params: null });
+    });
+
+    it.each([false, true])(
+      'should reject invalid constraint params when the matcher is created (strict: %s)',
+      (strict) => {
+        expect(() => match('/users/{id:range(a,b)?}', { strict })).toThrow(
+          "Constraint 'range' declared for 'id' expects numeric parameters",
+        );
+      },
     );
 
-    expect(matcher('/users/123')).toEqual({ match: false, params: null });
+    it.each([
+      { route: '/users/{id:unknown:range(a,b)}', strict: false, message: 'is not registered' },
+      { route: '/users/{id:unknown:range(a,b)}', strict: true, message: 'is not registered' },
+      { route: '/users/{id:range(a,b):unknown}', strict: false, message: 'expects numeric' },
+      { route: '/users/{id:range(a,b):unknown}', strict: true, message: 'expects numeric' },
+    ])(
+      'should report the first error of $route (strict: $strict)',
+      ({ route, strict, message }) => {
+        expect(() => match(route, { strict })).toThrow(message);
+      },
+    );
   });
 
   it.each([
@@ -1136,27 +1184,19 @@ describe('match', () => {
     },
   );
 
-  it('should not match when constraint is not registered', () => {
-    expectFailure('/users/{id:notRegistered}', '/users/abc');
-  });
-
-  it('should not match when wildcard constraint is not registered', () => {
-    expectFailure('/files/{*path:notRegistered}', '/files/docs/guides/readme');
-  });
-
-  it('should throw when constraint is not registered and strict mode is enabled', () => {
-    expect(() => {
-      match('/users/{id:notRegistered}', { strict: true })('/users/abc');
-    }).toThrow("[Match] Constraint 'notRegistered' declared for 'id' parameter is not registered.");
-  });
-
-  it('should throw when wildcard constraint is not registered and strict mode is enabled', () => {
-    expect(() => {
-      match('/files/{*path:notRegistered}', { strict: true })('/files/docs/guides/readme');
-    }).toThrow(
-      "[Match] Constraint 'notRegistered' declared for 'path' parameter is not registered.",
-    );
-  });
+  it.each([
+    { route: '/users/{id:notRegistered}', strict: false, param: 'id' },
+    { route: '/users/{id:notRegistered}', strict: true, param: 'id' },
+    { route: '/files/{*path:notRegistered}', strict: false, param: 'path' },
+    { route: '/files/{*path:notRegistered}', strict: true, param: 'path' },
+  ])(
+    'should throw when $route has a constraint that is not registered (strict: $strict)',
+    ({ route, strict, param }) => {
+      expect(() => match(route, { strict })).toThrow(
+        `[Match] Constraint 'notRegistered' declared for '${param}' parameter is not registered.`,
+      );
+    },
+  );
 
   it('should fallback to the default parameter pattern when registered constraint returns empty regexp', () => {
     const emptyRegExpConstraint = createConstraint({

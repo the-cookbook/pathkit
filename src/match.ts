@@ -1,5 +1,9 @@
 import tokenize from './tokenize';
-import validateConstraints, { prepareConstraints } from './validate-constraints';
+import validateConstraints, {
+  prepareConstraints,
+  type PreparedConstraint,
+  type PreparedSegment,
+} from './validate-constraints';
 import escapeRegex from './utils/escape-regex';
 import { PathKitError } from './errors';
 import { createConstraintResolver, type ConstraintResolver } from './utils/get-constraint';
@@ -29,7 +33,7 @@ interface CompiledParam {
   index: number;
   source: string;
   formatted: boolean;
-  segment: ParameterSegment;
+  segment: PreparedSegment;
 }
 
 interface Probe {
@@ -111,34 +115,18 @@ const getDefaultParamPattern = (
   escapedDelimiter: string,
 ): string => (paramSegment.wildcard ? '.*' : `[^${escapedDelimiter}]+`);
 
-const getConstraintPattern = (
-  paramSegment: ParameterSegment,
-  options: ResolvedMatchOptions,
-  resolveConstraint: ConstraintResolver,
-): string | undefined => {
-  const { constraints } = paramSegment;
+const throwUnregisteredConstraint = (paramName: string, type: string): never => {
+  throw new PathKitError(
+    `[Match] Constraint '${type}' declared for '${paramName}' parameter is not registered.`,
+    'unknown-constraint',
+    paramName,
+  );
+};
 
+const getConstraintPattern = (constraints: readonly PreparedConstraint[]): string | undefined => {
   for (let i = 0; i < constraints.length; i++) {
-    const constraint = constraints[i]!;
-    const validator = resolveConstraint(constraint.type);
-
-    if (!validator) {
-      if (options.strict) {
-        throw new PathKitError(
-          `[Match] Constraint '${constraint.type}' declared for '${paramSegment.name}' parameter is not registered.`,
-          'unknown-constraint',
-          paramSegment.name,
-        );
-      }
-
-      continue;
-    }
-
-    if (options.strict) {
-      continue;
-    }
-
-    const constraintRegExp = validator.toRegExp(constraint.params);
+    const { validator, params } = constraints[i]!;
+    const constraintRegExp = validator.toRegExp(params);
 
     if (constraintRegExp) {
       return constraintRegExp;
@@ -320,9 +308,10 @@ const compileRoute = (
       continue;
     }
 
-    const constraintPattern = segment.constraints.length
-      ? getConstraintPattern(segment, options, resolveConstraint)
-      : undefined;
+    const prepared = prepareConstraints(segment, resolveConstraint, throwUnregisteredConstraint);
+    const constraintPattern = options.strict
+      ? undefined
+      : getConstraintPattern(prepared.constraints);
 
     assertUniqueParamName(segment.name, seenParamNames);
 
@@ -337,7 +326,7 @@ const compileRoute = (
       index: params.length + 1,
       source: constraintPattern ?? getDefaultParamPattern(segment, escapedDelimiter),
       formatted: formattedParam,
-      segment: prepareConstraints(segment, resolveConstraint),
+      segment: prepared,
     });
   }
 
@@ -626,9 +615,9 @@ const match = ((route: string, options: MatchOptions & ConstraintOptions = {}) =
     return matchPlain(pattern, compiledParams, probe);
   }
 
-  const passesConstraints = (name: string, value: string, segment: ParameterSegment): boolean => {
+  const passesConstraints = (name: string, value: string, segment: PreparedSegment): boolean => {
     try {
-      return validateConstraints(name, value, segment.constraints, resolveConstraint, strict);
+      return validateConstraints(name, value, segment.constraints, strict);
     } catch (error) {
       if (strict) {
         throw error;
