@@ -6,6 +6,7 @@ import { createConstraintResolver, type ConstraintResolver } from './utils/get-c
 import { is } from './utils/is';
 import { isLiteralToken, isParameterToken } from './utils/segment-filters';
 import type { ConstraintOptions, MatchedParam, ParameterSegment, RouteSegment } from './contracts';
+import type { MatchParams, ScopedConstraints, ValidRoute } from './route-params';
 
 type WildcardFormat = 'string' | 'array';
 
@@ -56,10 +57,10 @@ interface CompiledRoute {
   formatted: boolean;
 }
 
-interface MatchSuccess {
+interface MatchSuccess<Params = MatchedParam> {
   match: true;
   path: string;
-  params: MatchedParam;
+  params: Params;
 }
 
 interface MatchFailure {
@@ -67,7 +68,16 @@ interface MatchFailure {
   params: null;
 }
 
-type MatchResult = MatchSuccess | MatchFailure;
+type MatchResult<Params = MatchedParam> = MatchSuccess<Params> | MatchFailure;
+
+type MatchMethod = <
+  Route extends string,
+  Format extends WildcardFormat = 'string',
+  Scoped extends string = never,
+>(
+  route: ValidRoute<Route>,
+  options?: MatchOptions & { wildcardFormat?: Format } & ScopedConstraints<Scoped>,
+) => (path: string) => MatchResult<MatchParams<Route, Format, Scoped>>;
 
 const defaultOptions: ResolvedMatchOptions = {
   delimiter: '/',
@@ -568,7 +578,7 @@ const matchByTest = (
   };
 };
 
-const match = (route: string, options: MatchOptions & ConstraintOptions = {}) => {
+const match = ((route: string, options: MatchOptions & ConstraintOptions = {}) => {
   const resolvedOptions = resolveOptions(options);
   const { delimiter, strict } = resolvedOptions;
   const resolveConstraint = createConstraintResolver(options.constraints);
@@ -663,7 +673,7 @@ const match = (route: string, options: MatchOptions & ConstraintOptions = {}) =>
       params,
     };
   };
-};
+}) as MatchMethod;
 
 export type { DecodeParam, MatchOptions, MatchResult, WildcardFormat };
 export default match;

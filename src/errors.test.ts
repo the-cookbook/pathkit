@@ -49,8 +49,10 @@ describe('PathKitError', () => {
   });
 
   it.each([
+    // @ts-expect-error: tests the runtime error for input the types reject
     ['compile', 'missing-param', () => compile('/{id}')({})],
     ['compile', 'invalid-param', () => compile('/{id}')({ id: {} as never })],
+    // @ts-expect-error: tests the runtime error for input the types reject
     ['compile', 'constraint-violation', () => compile('/{id:int}')({ id: 'abc' })],
     ['compile', 'invalid-constraint', () => compile('/{id:int(5)}')({ id: 1 })],
     ['compile', 'unknown-constraint', () => compile('/{id:nope}')({ id: 1 })],

@@ -69,6 +69,7 @@ describe('match', () => {
   });
 
   it('should throw error on wrong route pattern', () => {
+    // @ts-expect-error: tests the runtime error for input the types reject
     expect(() => match('/{:hello}')).toThrow();
   });
 
@@ -1705,6 +1706,7 @@ describe('match', () => {
 
   describe('defensive branches', () => {
     it('should throw when duplicate parameter names are declared', () => {
+      // @ts-expect-error: tests the runtime error for input the types reject
       expect(() => match('/users/{id}/posts/{id}')).toThrow(
         /Duplicate parameter 'id' found in the route/,
       );

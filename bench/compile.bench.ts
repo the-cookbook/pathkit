@@ -8,46 +8,47 @@ import { assertSameOutput, longSegments } from './fixtures';
 // without it. The omitted optional parameter needs pruning to drop the slash before it.
 const noPrune = { prune: false } as const;
 
+// Routes typed as `string` build with loose params, so one table can hold every scenario.
 const scenarios = [
   {
     name: 'single parameter',
-    pathkit: compile('/users/{id}', noPrune),
+    pathkit: compile<string>('/users/{id}', noPrune),
     p2r: p2rCompile('/users/:id', { encode: false }),
     params: { id: '42' },
   },
   {
     name: 'multiple parameters',
-    pathkit: compile('/users/{id}/posts/{postId}', noPrune),
+    pathkit: compile<string>('/users/{id}/posts/{postId}', noPrune),
     p2r: p2rCompile('/users/:id/posts/:postId', { encode: false }),
     params: { id: '42', postId: 'hello-world' },
   },
   {
     name: 'optional parameter (omitted)',
-    pathkit: compile('/search/{term?}'),
+    pathkit: compile<string>('/search/{term?}'),
     p2r: p2rCompile('/search{/:term}', { encode: false }),
     params: {},
   },
   {
     name: 'wildcard',
-    pathkit: compile('/files/{*path}', noPrune),
+    pathkit: compile<string>('/files/{*path}', noPrune),
     p2r: p2rCompile('/files/*path', { encode: false }),
     params: { path: 'a/b/c' },
   },
   {
     name: 'long wildcard (50 segments)',
-    pathkit: compile('/files/{*path}', noPrune),
+    pathkit: compile<string>('/files/{*path}', noPrune),
     p2r: p2rCompile('/files/*path', { encode: false }),
     params: { path: longSegments.join('/') },
   },
   {
     name: 'custom delimiter',
-    pathkit: compile('events.{namespace}.{action}', { ...noPrune, delimiter: '.' }),
+    pathkit: compile<string>('events.{namespace}.{action}', { ...noPrune, delimiter: '.' }),
     p2r: p2rCompile('events.:namespace.:action', { encode: false, delimiter: '.' }),
     params: { namespace: 'orders', action: 'created' },
   },
   {
     name: 'encoded parameters',
-    pathkit: compile('/users/{id}/posts/{postId}', { ...noPrune, encode: true }),
+    pathkit: compile<string>('/users/{id}/posts/{postId}', { ...noPrune, encode: true }),
     p2r: p2rCompile('/users/:id/posts/:postId'),
     params: { id: 'john doe', postId: 'a/b?c' },
   },

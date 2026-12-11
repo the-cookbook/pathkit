@@ -176,6 +176,7 @@ describe('compile()', () => {
     });
 
     it('should validate constraints on string values', () => {
+      // @ts-expect-error: tests the runtime error for input the types reject
       expect(() => compile('/u/{id:int}')({ id: 'x' })).toThrow(
         `Parameter "id" must be a number, instead got 'string'`,
       );
@@ -206,20 +207,24 @@ describe('compile()', () => {
   });
 
   it('should throw error on wrong route pattern', () => {
+    // @ts-expect-error: tests the runtime error for input the types reject
     expect(() => compile('/{:hello}')).toThrow();
   });
 
   it('should throw error on missing required parameter', () => {
+    // @ts-expect-error: tests the runtime error for input the types reject
     expect(() => compile('/{hello}')({})).toThrow('Missing required parameter: hello');
   });
 
   it('should throw error when required parameter is undefined', () => {
+    // @ts-expect-error: tests the runtime error for input the types reject
     expect(() => compile('/{hello}')({ hello: undefined })).toThrow(
       'Missing required parameter: hello',
     );
   });
 
   it('should throw error when required parameter is null', () => {
+    // @ts-expect-error: tests the runtime error for input the types reject
     expect(() => compile('/{hello}')({ hello: null })).toThrow('Missing required parameter: hello');
   });
 
@@ -276,6 +281,7 @@ describe('compile()', () => {
   });
 
   it('should throw error wrong constraint satisfaction', () => {
+    // @ts-expect-error: tests the runtime error for input the types reject
     expect(() => compile('/{page:list(home|dashboard)}')({ page: 'settings' })).toThrow(
       'Parameter "page" must be one of: home, dashboard',
     );
@@ -410,6 +416,7 @@ describe('compile()', () => {
   );
 
   it('should keep validating constraints of an empty optional parameter', () => {
+    // @ts-expect-error: tests the runtime error for input the types reject
     expect(() => compile('/page/{number:decimal?}')({ number: '' })).toThrow(
       'Parameter "number" must be a decimal number',
     );
@@ -593,6 +600,7 @@ describe('compile()', () => {
     });
 
     it('should fall back to registered constraints', () => {
+      // @ts-expect-error: tests the runtime error for input the types reject
       expect(() => compile('/{id:int}', { constraints: { even } })({ id: 'abc' })).toThrow(
         /must be a number/,
       );

@@ -7,6 +7,7 @@ import { is } from './utils/is';
 import { typeOf } from './utils/type-of';
 import escapeRegex from './utils/escape-regex';
 import type { ConstraintOptions, ParameterSegment, TypeOrArray } from './contracts';
+import type { BuildPath, ScopedConstraints, ValidRoute } from './route-params';
 
 interface CompileOptions {
   delimiter?: string;
@@ -23,10 +24,10 @@ type CompileParamValue = TypeOrArray<string | number | boolean>;
 
 type CompileParams = Record<string, CompileParamValue | undefined | null>;
 
-type CompileMethod = (
-  route: string,
-  options?: CompileOptions & EncodeOptions & ConstraintOptions,
-) => (params?: CompileParams) => string;
+type CompileMethod = <Route extends string, Scoped extends string = never>(
+  route: ValidRoute<Route>,
+  options?: CompileOptions & EncodeOptions & ScopedConstraints<Scoped>,
+) => BuildPath<Route, Scoped>;
 
 const defaultOptions: Required<CompileOptions & EncodeOptions> = {
   delimiter: '/',
@@ -107,7 +108,10 @@ const encodeParamValue = (
   return encoded;
 };
 
-const compile: CompileMethod = (route, options = {}) => {
+const compile = ((
+  route: string,
+  options: CompileOptions & EncodeOptions & ConstraintOptions = {},
+): ((params?: CompileParams) => string) => {
   const { delimiter, prune, encode, constraints } = { ...defaultOptions, ...options };
   const segments = tokenize(route);
   const prunePath = createPruner(delimiter, prune);
@@ -205,7 +209,7 @@ const compile: CompileMethod = (route, options = {}) => {
 
     return clean ? path : prunePath(path);
   };
-};
+}) as CompileMethod;
 
-export type { CompileOptions, EncodeOptions, EncodeParam };
+export type { CompileOptions, CompileParams, EncodeOptions, EncodeParam };
 export default compile;
