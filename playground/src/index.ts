@@ -351,6 +351,38 @@ assertEqual(
   'match() should not set a key for an unmatched optional param',
 );
 
+// v2: text before an optional param is matched as compile() writes it; only the delimiter is left out.
+for (const [route, params] of [
+  ['/users{id?}', {}],
+  ['/users{id?}', { id: '42' }],
+  ['/file.{ext?}', {}],
+  ['/file.{ext?}', { ext: 'js' }],
+  ['/search/{term?}', {}],
+] as const) {
+  const path = compile<string>(route)(params);
+
+  assertEqual(
+    match(route)(path),
+    { match: true, path, params },
+    `match() should match ${path}, which compile() builds from ${route}`,
+  );
+}
+assertEqual(
+  match('/users{id?}')('/user'),
+  { match: false, params: null },
+  'match() should keep the text before an optional param',
+);
+assertEqual(
+  match('/file.{ext?}')('/file'),
+  { match: false, params: null },
+  'match() should keep a separator that is not the delimiter',
+);
+assertEqual(
+  match('a::{id}', { delimiter: '::' })(compile('a::{id}', { delimiter: '::' })({ id: 'b:c' })),
+  { match: true, path: 'a::b:c', params: { id: 'b:c' } },
+  'match() should match what compile() builds with a two-character delimiter',
+);
+
 // v2: constraint declarations are checked when a route is created.
 assertThrows(
   () => {
