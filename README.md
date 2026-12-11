@@ -29,6 +29,7 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
 - Consumed match path reporting
 - Parameter type enforcement
 - Strict match validation
+- Param types inferred from route literals
 - TypeScript support
 - ESM and CommonJS
 
@@ -40,6 +41,7 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
 - [Inspiration](#inspiration)
 - [Comparison with `path-to-regexp`](#comparison-with-path-to-regexp)
 - [Features](#features)
+- [Performance](#performance)
 - [Route Syntax](#route-syntax)
   - [Named Parameters](#named-parameters)
   - [Optional Parameters](#optional-parameters)
@@ -47,6 +49,13 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [Optional Wildcards](#optional-wildcards)
   - [Constraints](#constraints)
   - [Multiple Constraints](#multiple-constraints)
+- [Type Inference](#type-inference)
+  - [Building Paths](#building-paths)
+  - [Matching Paths](#matching-paths)
+  - [Invalid Routes](#invalid-routes)
+  - [Dynamic Routes](#dynamic-routes)
+  - [Runtime Validation](#runtime-validation)
+  - [Utility Types](#utility-types)
 - [API](#api)
   - [compile()](#compile)
     - [Signature](#signature)
@@ -103,6 +112,7 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [resetConstraints()](#resetconstraints)
   - [Scoped Constraints](#scoped-constraints)
 - [TypeScript](#typescript)
+  - [Route Params](#route-params)
   - [Route Segments](#route-segments)
   - [Constraints](#constraints-4)
   - [Compile Options](#compile-options-1)
@@ -114,6 +124,11 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [Deep Imports](#deep-imports)
 - [Error Handling](#error-handling)
   - [Error Codes](#error-codes)
+- [Migrating from v1](#migrating-from-v1)
+  - [Unmatched Optional Params Are Left Out](#unmatched-optional-params-are-left-out)
+  - [Params Are Typed From the Route](#params-are-typed-from-the-route)
+  - [Constraint Declarations Are Checked When a Route Is Created](#constraint-declarations-are-checked-when-a-route-is-created)
+  - [Constraints Are Resolved When a Route Is Created](#constraints-are-resolved-when-a-route-is-created)
 - [Examples](#examples)
 - [Design Goals](#design-goals)
 - [License](#license)
@@ -183,6 +198,7 @@ The goal is to provide a powerful and expressive route syntax for JavaScript and
 | Parameter type enforcement         | Yes               | No                              |
 | Strict match validation            | Yes               | No                              |
 | TypeScript-first API               | Yes               | Partial                         |
+| Param types inferred from routes   | Yes               | No                              |
 | Framework agnostic                 | Yes               | Yes                             |
 | Zero dependencies                  | Yes               | No                              |
 | Runtime-safe constraint validation | Yes               | No                              |
@@ -217,8 +233,62 @@ The goal is to provide a powerful and expressive route syntax for JavaScript and
 - Configurable case sensitivity
 - Configurable wildcard return format
 - ESM + CommonJS exports
+- Param types inferred from route literals
 - Strong TypeScript support
 - Optional strict matching for debugging constraint failures
+
+---
+
+# Performance
+
+pathkit is benchmarked against `path-to-regexp` 9.0.1 on equivalent routes: neither decodes nor encodes values unless the row says so, and pathkit builds paths with `prune: false` where `path-to-regexp` gives the same output, since it does not prune. Each figure is the median of three runs; higher is faster. Each ratio is pathkit's throughput divided by `path-to-regexp`'s.
+
+| Scenario                            | pathkit, Node 22 (M ops/s) | path-to-regexp, Node 22 (M ops/s) | Ratio, Node 22 | Ratio, Node 20 |
+| ----------------------------------- | -------------------------- | --------------------------------- | -------------- | -------------- |
+| Match: static route                 | 18.38                      | 15.35                             | 1.20x          | 1.32x          |
+| Match: single parameter             | 12.49                      | 10.71                             | 1.17x          | 1.11x          |
+| Match: multiple parameters          | 8.70                       | 8.57                              | 1.02x          | 0.99x          |
+| Match: optional parameter (omitted) | 16.46                      | 15.22                             | 1.08x          | 1.10x          |
+| Match: wildcard                     | 12.60                      | 10.79                             | 1.17x          | 1.13x          |
+| Match: long wildcard (50 segments)  | 7.24                       | 3.50                              | 2.07x          | 2.12x          |
+| Match: custom delimiter             | 8.68                       | 8.31                              | 1.04x          | 1.00x          |
+| Match: decoded parameter            | 5.83                       | 5.51                              | 1.06x          | 1.06x          |
+| Match: failed match                 | 20.67                      | 19.33                             | 1.07x          | 1.09x          |
+| Build: single parameter             | 18.83                      | 15.15                             | 1.24x          | 1.13x          |
+| Build: multiple parameters          | 13.33                      | 10.94                             | 1.22x          | 1.15x          |
+| Build: optional parameter (omitted) | 13.74                      | 8.53                              | 1.61x          | 1.36x          |
+| Build: wildcard                     | 15.83                      | 14.76                             | 1.07x          | 1.10x          |
+| Build: long wildcard (50 segments)  | 17.27                      | 15.56                             | 1.11x          | 1.08x          |
+| Build: custom delimiter             | 13.51                      | 11.44                             | 1.18x          | 1.10x          |
+| Build: encoded parameters           | 4.85                       | 4.62                              | 1.05x          | 1.06x          |
+| Parse a route                       | 2.20                       | 1.67                              | 1.31x          | 1.30x          |
+| Create a matcher                    | 0.94                       | 0.69                              | 1.35x          | 1.41x          |
+| Create a path builder               | 1.84                       | 1.60                              | 1.15x          | 1.14x          |
+
+On Node 20, matching multiple params and matching with a custom delimiter run at parity with `path-to-regexp`: single runs range from 0.96x to 1.05x and from 0.89x to 1.01x. Every other row is faster on both versions.
+
+Constraints, pruning and rejection have no `path-to-regexp` equivalent:
+
+| pathkit only                                    | Node 22 (M ops/s) | Node 20 (M ops/s) |
+| ----------------------------------------------- | ----------------- | ----------------- |
+| Match `/users/{id}`                             | 14.15             | 16.52             |
+| Match `/users/{id:int}`                         | 9.35              | 10.07             |
+| Match `/users/{id:int:range(1,100)}`            | 7.81              | 8.21              |
+| Reject `/users/abc` for `{id:int}`              | 19.95             | 23.22             |
+| Reject `/users/500` for `{id:int:range(1,100)}` | 8.51              | 9.36              |
+| Build `/users/{id}`                             | 12.86             | 13.91             |
+| Build `/users/{id:int}`                         | 12.17             | 12.53             |
+| Build `/users/{id:int:range(1,100)}`            | 10.46             | 10.51             |
+| Build two params, `prune: all` (default)        | 12.10             | 12.44             |
+| Build two params, `prune: false`                | 13.08             | 15.20             |
+
+Minified and gzipped, all entries together take 7.1 KB as ES modules and 7.2 KB as CommonJS.
+
+Measured with Node 22.22.2 and 20.19.5 on an Apple M1 Max with 32 GB of memory, macOS 14.5, Vitest 3.2.4. To reproduce:
+
+```bash
+pnpm bench
+```
 
 ---
 
@@ -271,6 +341,156 @@ Constraints can validate the parameter type, the numeric value, the value length
 
 ---
 
+# Type Inference
+
+`compile()` and `match()` read a literal route and type their params from it, so no interface has to be written by hand. The route stays the single source of truth for both the types and the runtime validation.
+
+## Building Paths
+
+```ts
+import { compile } from '@cookbook/pathkit';
+
+const toUser = compile('/users/{id:int}');
+
+toUser({ id: 42 }); // OK
+toUser({ id: '42' }); // OK
+toUser({ userId: 42 }); // Type error: 'userId' is not a param of the route
+toUser({ id: true }); // Type error: an int param takes a number
+toUser({}); // Type error: 'id' is missing
+toUser(); // Type error: the route has a required param
+```
+
+The params argument is optional only when every param of the route is optional.
+
+Each param accepts:
+
+| Route param                                                    | Accepted value                                                                   |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `{id}`                                                         | `string \| number \| boolean`                                                    |
+| `{id:int}`, `{price:decimal}`, `{n:min(1)}`, `{n:range(1,9)}`  | `` number \| `${number}` ``                                                      |
+| `{id:uuid}`                                                    | `string`                                                                         |
+| `{page:list(home\|dashboard)}`                                 | `'home' \| 'dashboard'`                                                          |
+| `{slug:regex(...)}`, `{slug:minlength(3)}`, custom constraints | `string \| number \| boolean`                                                    |
+| `{*path}`                                                      | what the param accepts without `*`, or an array of `string \| number \| boolean` |
+| `{name?}`, `{*path?}`                                          | an optional key that also accepts `null` and `undefined`                         |
+
+`max` works like `min`. Chained constraints, such as `{id:int:range(1,100)}`, accept only what every one of them accepts. A `list` value that reads as a number or boolean also accepts that number or boolean: `{n:list(1|2)}` accepts `1`, `2`, `'1'` and `'2'`.
+
+A longer route:
+
+```ts
+const toProduct = compile(
+  '/stores/{storeId:int}/products/{productId:uuid}/{view:list(summary|details)?}',
+);
+
+// toProduct takes:
+// {
+//   storeId: number | `${number}`;
+//   productId: string;
+//   view?: 'summary' | 'details' | null | undefined;
+// }
+```
+
+## Matching Paths
+
+Match results expose only the params of the route:
+
+```ts
+import { match } from '@cookbook/pathkit';
+
+const matchUser = match('/users/{id:int}');
+const result = matchUser('/users/42');
+
+if (result.match) {
+  result.params.id; // string
+  result.params.nonexistent; // Type error
+}
+```
+
+Matched values are the text from the path, so `{id:int}` gives a `string`. Optional params are optional keys (`{ term?: string }`), a `list` param gives one of its values, and a wildcard gives a `string`, or a `string[]` with `wildcardFormat: 'array'`:
+
+```ts
+const matchFile = match('/files/{*path}', { wildcardFormat: 'array' });
+const file = matchFile('/files/a/b');
+
+if (file.match) {
+  file.params.path; // string[]
+}
+```
+
+## Invalid Routes
+
+A literal route that cannot be parsed, such as an unclosed brace or a repeated param name, is a type error where it is written:
+
+```ts
+compile('/users/{id');
+// Type error: not assignable to "Invalid route pattern: /users/{id"
+```
+
+## Dynamic Routes
+
+A route typed as `string` keeps the loose types: `CompileParams` for `compile()` and `MatchedParam` for `match()`.
+
+```ts
+const route: string = loadRoute();
+
+const toPath = compile(route); // (params?: CompileParams) => string
+```
+
+A generic route cannot be checked until it is known, so pass it as `string`:
+
+```ts
+const createBuilder = <Route extends string>(route: Route) => compile(route as string);
+```
+
+## Runtime Validation
+
+Types check what a value is, and the runtime checks what it holds. Ranges, UUID formats and regular expressions are still validated when a path is built or matched:
+
+```ts
+const toUser = compile('/users/{id:int:range(1,100)}');
+
+toUser({ id: 999 }); // Type-checks, throws: out of range
+```
+
+| Validation                                                | Types          | Runtime                    |
+| --------------------------------------------------------- | -------------- | -------------------------- |
+| Unknown param names                                       | Yes            | No, extra keys are ignored |
+| Required and optional params                              | Yes            | Yes                        |
+| Base types (number, string)                               | Yes            | Yes                        |
+| List values                                               | Yes            | Yes                        |
+| Numeric ranges                                            | No             | Yes                        |
+| Integers                                                  | No             | `match()` only             |
+| UUID format                                               | No             | Yes                        |
+| Regular expressions                                       | No             | Yes                        |
+| Constraints from the registry or the `constraints` option | Base type only | Yes                        |
+
+A constraint passed in the `constraints` option keeps the base type `string | number | boolean`, even when it shares a name with a built-in one, since it can accept anything.
+
+## Utility Types
+
+Libraries built on pathkit can reuse its route parser instead of writing their own:
+
+```ts
+import type { InferCompileParams, InferMatchParams, RouteParams } from '@cookbook/pathkit';
+
+type ProductParams = InferCompileParams<'/stores/{storeId:int}/{view:list(summary|details)?}'>;
+// { storeId: number | `${number}`; view?: 'summary' | 'details' | null | undefined }
+
+type FileParams = InferMatchParams<'/files/{*path}', { wildcardFormat: 'array' }>;
+// { path: string[] }
+
+type Params = RouteParams<'/users/{id:int}/{*rest?}'>;
+// [
+//   { name: 'id'; optional: false; wildcard: false; constraints: [{ type: 'int'; params: '' }] },
+//   { name: 'rest'; optional: true; wildcard: true; constraints: [] },
+// ]
+```
+
+Inference costs about 70 type instantiations for a route with one param and about 200 for a route with two constrained params. On 200 typical routes it adds about 0.1 s to a type check.
+
+---
+
 # API
 
 # compile()
@@ -301,11 +521,14 @@ interface CompileParams {
   [key: string]: TypeOrArray<string | number | boolean> | null | undefined;
 }
 
-declare const compile: (
-  route: string,
+// Simplified: the params argument is optional when every param of the route is optional.
+declare const compile: <Route extends string>(
+  route: Route,
   options?: CompileOptions & EncodeOptions & ConstraintOptions,
-) => (params?: CompileParams) => string;
+) => (params: InferCompileParams<Route>) => string;
 ```
+
+The params type is inferred from a literal route (see [Type Inference](#type-inference)). A route typed as `string` takes `CompileParams`.
 
 ## Example
 
@@ -361,14 +584,17 @@ toPage({ type: 'home' });
 // /page/home
 ```
 
-Invalid values throw:
+Invalid values are type errors, and throw at runtime:
 
 ```ts
 toPage({ type: 'settings' });
 
-// Error:
+// Type error: '"settings"' is not assignable to '"home" | "dashboard"'
+// At runtime, throws:
 // Parameter "type" must be one of: home, dashboard
 ```
+
+Invalid constraint declarations, such as `{id:range(a,b)}`, and constraints that are not registered throw when `compile()` creates the builder.
 
 ---
 
@@ -589,24 +815,27 @@ interface ConstraintOptions {
   constraints?: Readonly<Record<string, ConstraintValidation>>;
 }
 
-type MatchedParam = Record<string, string | string[] | undefined>;
+type MatchedParam = Record<string, string | string[] | null | undefined>;
 
-type MatchResult =
+type MatchResult<Params = MatchedParam> =
   | {
       match: true;
       path: string;
-      params: MatchedParam;
+      params: Params;
     }
   | {
       match: false;
       params: null;
     };
 
-declare const match: (
-  route: string,
-  options?: MatchOptions & ConstraintOptions,
-) => (path: string) => MatchResult;
+// Simplified
+declare const match: <Route extends string, Options extends MatchOptions & ConstraintOptions>(
+  route: Route,
+  options?: Options,
+) => (path: string) => MatchResult<InferMatchParams<Route, Options>>;
 ```
+
+The params type is inferred from a literal route (see [Type Inference](#type-inference)). A route typed as `string` gives `MatchedParam`.
 
 ## Example
 
@@ -702,11 +931,11 @@ Returns:
 {
   match: true,
   path: '/search',
-  params: {
-    term: undefined,
-  },
+  params: {},
 }
 ```
+
+Optional parameters that did not match are left out of `params`, as `JSON.stringify` would leave out an `undefined` value. Their type is an optional key: `{ term?: string }`.
 
 Optional parameters next to a previous literal delimiter may be omitted cleanly:
 
@@ -1304,6 +1533,7 @@ Each constraint can also provide:
 
 - `verify()` to validate the route constraint configuration itself
 - `toRegExp()` to generate the matching pattern used by `match()`
+- `prepare()`, optionally, to parse the constraint configuration once per route
 
 ---
 
@@ -1316,8 +1546,12 @@ interface ConstraintValidation {
   verify(paramName: string, params: string): void;
 
   toRegExp(params: string): string;
+
+  prepare?(params: string): (value: string | number | boolean | undefined) => boolean;
 }
 ```
+
+`compile()` and `match()` look up each constraint and call its `verify()` once, when they create the route. When the constraint has `prepare()`, they also call it then, and check each value with the test it returns: a value that passes skips the constraint call, and a value that fails is passed to the constraint to throw its error, or rejected without building one by a non-strict `match()`. The test must return `true` exactly when calling the constraint with the same params would not throw. All built-in constraints implement `prepare()`.
 
 ---
 
@@ -1738,6 +1972,8 @@ Custom constraints are registered globally at runtime.
 
 A custom constraint must be created using `createConstraint`.
 
+Register a custom constraint before creating the routes that use it: `compile()` and `match()` look up constraints once, when they create the route.
+
 ## `createConstraint`
 
 Creates a custom parameter constraint implementation.
@@ -1817,7 +2053,7 @@ const slug = createConstraint({
 });
 ```
 
-Note: `verify` is called automatically before `parse` is executed.
+Note: `verify` is called automatically before `parse` is executed, and when `compile()` or `match()` creates a route that uses the constraint.
 
 ---
 
@@ -1831,7 +2067,7 @@ Registers or replaces a constraint.
 declare const registerConstraint: (name: string, constraint: ConstraintValidation) => void;
 ```
 
-If a constraint with the same name already exists, it is replaced.
+If a constraint with the same name already exists, it is replaced. Routes created before keep the constraint they were created with.
 
 ### Example
 
@@ -1990,6 +2226,22 @@ A scoped constraint with the same name as a registered one takes precedence for 
 
 # TypeScript
 
+## Route Params
+
+```ts
+import type {
+  CompileParams,
+  InferCompileParams,
+  InferMatchParams,
+  RouteParam,
+  RouteParams,
+} from '@cookbook/pathkit';
+```
+
+See [Type Inference](#type-inference).
+
+---
+
 ## Route Segments
 
 ```ts
@@ -2033,7 +2285,7 @@ import { PathKitError, type PathKitErrorCode } from '@cookbook/pathkit';
 import type { MatchedParam, MatchResult, MatchOptions, WildcardFormat } from '@cookbook/pathkit';
 ```
 
-`MatchedParam` values can be `string`, `string[]`, or `undefined`. Wildcard params use `string[]` only when `wildcardFormat: 'array'` is enabled.
+`MatchResult` takes the params type as an optional argument, `MatchedParam` by default. Matched values are `string`, or `string[]` for wildcard params when `wildcardFormat: 'array'` is enabled. Optional params that did not match are left out.
 
 Successful `MatchResult` values include the consumed `path`. Failed match results include `params: null` and do not include `path`.
 
@@ -2087,21 +2339,21 @@ try {
 
 ## Error Codes
 
-| Code                   | Thrown by                                               | Meaning                                                                                                   |
-| ---------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `invalid-pattern`      | `tokenize()`, `compile()`, `match()`, `validateRoute()` | The route pattern cannot be parsed.                                                                       |
-| `duplicate-param`      | `match()`                                               | A parameter name is declared more than once. Usually reported earlier as `invalid-pattern` by the parser. |
-| `unknown-constraint`   | `compile()`, `match()`, `validateRoute()`               | A constraint is neither scoped nor registered.                                                            |
-| `invalid-constraint`   | built-in constraints, `validateRoute()`                 | A constraint is declared with invalid parameters.                                                         |
-| `constraint-violation` | built-in constraints                                    | A parameter value does not satisfy a built-in constraint.                                                 |
-| `missing-param`        | `compile()`                                             | A required parameter is missing or empty.                                                                 |
-| `invalid-param`        | `compile()`                                             | A parameter value is not a string, number or boolean.                                                     |
+| Code                   | Thrown by                                                       | Meaning                                                                                                   |
+| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `invalid-pattern`      | `tokenize()`, `compile()`, `match()`, `validateRoute()`         | The route pattern cannot be parsed.                                                                       |
+| `duplicate-param`      | `match()`                                                       | A parameter name is declared more than once. Usually reported earlier as `invalid-pattern` by the parser. |
+| `unknown-constraint`   | `compile()`, `match()`, `validateRoute()`                       | A constraint is neither scoped nor registered.                                                            |
+| `invalid-constraint`   | built-in constraints, `compile()`, `match()`, `validateRoute()` | A constraint is declared with invalid parameters.                                                         |
+| `constraint-violation` | built-in constraints                                            | A parameter value does not satisfy a built-in constraint.                                                 |
+| `missing-param`        | `compile()`                                                     | A required parameter is missing or empty.                                                                 |
+| `invalid-param`        | `compile()`                                                     | A parameter value is not a string, number or boolean.                                                     |
 
 Errors thrown by custom constraints and decoders are passed through unchanged.
 
 ## compile()
 
-`compile()` throws when required params are missing or provided params do not satisfy constraints.
+`compile()` throws when it creates the builder from an invalid route pattern, an invalid constraint declaration or a constraint that is not registered. The builder throws when required params are missing or provided params do not satisfy constraints.
 
 A required param is missing when its value is `null`, `undefined`, `''` or an array that joins to `''` (such as `[]`).
 
@@ -2115,7 +2367,9 @@ Parameter "page" must be one of: home, dashboard
 
 ## match()
 
-`match()` returns failed matches by default when a path does not match the route or does not satisfy route constraints.
+`match()` throws when it creates the matcher from an invalid route pattern, an invalid constraint declaration or a constraint that is not registered.
+
+The matcher returns failed matches by default when a path does not match the route or does not satisfy route constraints.
 
 ```ts
 {
@@ -2154,6 +2408,57 @@ Invalid route patterns and invalid constraint declarations throw.
 
 ```txt
 [Constraint]: Unknown constraint type: "unknown"
+```
+
+---
+
+# Migrating from v1
+
+v2 changes behavior in the places below. Everything else is unchanged, including error messages, error codes and option defaults.
+
+## Unmatched Optional Params Are Left Out
+
+`match()` no longer returns optional params that did not match:
+
+```ts
+match('/search/{term?}')('/search').params;
+
+// v1: { term: undefined }
+// v2: {}
+```
+
+Reading `params.term` still gives `undefined`. Only code that checks `'term' in params`, or lists `Object.keys(params)`, sees a difference.
+
+## Params Are Typed From the Route
+
+`compile()` and `match()` infer their params from a literal route (see [Type Inference](#type-inference)). Code that type-checked in v1 can now fail to type-check when:
+
+- a param name is misspelled, or a required param is missing;
+- a value has the wrong type, such as `'abc'` or `true` for `{id:int}`, which accepts `` number | `${number}` ``;
+- an array is passed to a param that is not a wildcard (the runtime still joins it);
+- a `MatchResult` reads a param the route does not declare;
+- a literal route cannot be parsed;
+- a generic `Route extends string` is passed to `compile()` or `match()`. Pass it as `string`: `compile(route as string)`.
+
+Routes typed as `string` keep the v1 types.
+
+## Constraint Declarations Are Checked When a Route Is Created
+
+`compile()` and `match()` now throw when they create the route, not when it is first used:
+
+- Invalid constraint params, such as `{id:range(a,b)}`, throw `invalid-constraint`, with the v1 message, even on an optional param that is never given.
+- A constraint that is neither registered nor passed in the `constraints` option throws `unknown-constraint`. `match()` uses the message strict mode already used, in both modes; in v1, a non-strict matcher created this way never matched a path with a value for the param.
+
+## Constraints Are Resolved When a Route Is Created
+
+A route keeps the constraints it was created with. Register custom constraints before creating the routes that use them: registering, replacing or unregistering a constraint afterwards no longer changes routes that already exist.
+
+```ts
+registerConstraint('slug', slug);
+
+const matchPost = match('/posts/{slug:slug}'); // uses `slug`
+
+registerConstraint('slug', otherSlug); // matchPost still uses `slug`
 ```
 
 ---
