@@ -129,6 +129,7 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [Error Codes](#error-codes)
 - [Migrating from v1](#migrating-from-v1)
   - [Unmatched Optional Params Are Left Out](#unmatched-optional-params-are-left-out)
+  - [Text Before an Optional Param Stays Required](#text-before-an-optional-param-stays-required)
   - [Params Are Typed From the Route](#params-are-typed-from-the-route)
   - [Constraint Declarations Are Checked When a Route Is Created](#constraint-declarations-are-checked-when-a-route-is-created)
   - [Numeric Params Take Plain Digits Only](#numeric-params-take-plain-digits-only)
@@ -288,7 +289,7 @@ Constraints, pruning and rejection have no `path-to-regexp` equivalent:
 | Build two params, `prune: all` (default)        | 12.10             | 12.44             |
 | Build two params, `prune: false`                | 13.08             | 15.20             |
 
-Minified and gzipped, all entries together take 7.6 KB as ES modules and 7.8 KB as CommonJS.
+Minified and gzipped, all entries together take 7.7 KB as ES modules and 7.8 KB as CommonJS.
 
 Measured with Node 22.22.2 and 20.19.5 on an Apple M1 Max with 32 GB of memory, macOS 14.5, Vitest 3.2.4. To reproduce:
 
@@ -975,6 +976,15 @@ Returns:
 }
 ```
 
+Only the delimiter is left out with an optional parameter, as `compile()` leaves it out. Any other text before it is matched as written, so a route matches the paths `compile()` builds from it:
+
+```ts
+match('/users{id?}')('/users'); // matches, params: {}
+match('/users{id?}')('/users42'); // matches, params: { id: '42' }
+match('/file.{ext?}')('/file.'); // matches, params: {}
+match('/file.{ext?}')('/file'); // no match
+```
+
 ---
 
 ## Wildcards
@@ -1046,6 +1056,8 @@ Returns:
   },
 }
 ```
+
+A delimiter can be longer than one character. A param value can then contain part of it: with `delimiter: '::'`, `match('a::{id}')` matches `a::b:c` with `id: 'b:c'`. An empty delimiter makes the route match as written, with no trailing delimiter.
 
 The delimiter is also used when splitting wildcard params with `wildcardFormat: 'array'`.
 
@@ -2569,6 +2581,19 @@ match('/search/{term?}')('/search').params;
 ```
 
 Reading `params.term` still gives `undefined`. Only code that checks `'term' in params`, or lists `Object.keys(params)`, sees a difference.
+
+## Text Before an Optional Param Stays Required
+
+In v1, `match()` left out the last character before an optional param together with the param, whatever that character was. Now only the delimiter is left out with it, and any other text is matched as written, as `compile()` writes it:
+
+```ts
+match('/users{id?}')('/users'); // v1: no match, v2: matches
+match('/users{id?}')('/user'); // v1: matches, v2: no match
+match('/file.{ext?}')('/file.'); // v1: no match, v2: matches
+match('/file.{ext?}')('/file'); // v1: matches, v2: no match
+```
+
+`compile('/file.{ext?}')()` builds `/file.` in both versions. To match `/file` as well, add a route without the extension.
 
 ## Params Are Typed From the Route
 
