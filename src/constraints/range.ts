@@ -1,5 +1,5 @@
-import { is } from '../utils/is';
 import { PathKitError } from '../errors';
+import { isDecimal, plainDigitsError, readsAsNumber } from './numeric';
 import type { ConstraintTest, ConstraintValidation } from '../contracts';
 
 const parseRange = (params: string): [number, number] => {
@@ -14,21 +14,21 @@ const prepare = (params: string): ConstraintTest => {
   return (value) => {
     const number = Number(value);
 
-    return !is.nullish(value) && number >= min && number <= max;
+    return number >= min && number <= max && isDecimal(value);
   };
 };
 
 const range: ConstraintValidation = (paramName, value, params) => {
   range.verify(paramName, params);
 
-  const receivedValue = String(value);
-
-  if (is.nullish(value) || Number.isNaN(Number(value))) {
-    throw new PathKitError(
-      `[Constraint] Parameter '${paramName}' expects numeric value, instead got '${receivedValue}'.`,
-      'constraint-violation',
-      paramName,
-    );
+  if (!isDecimal(value)) {
+    throw readsAsNumber(value)
+      ? plainDigitsError(paramName, value, false)
+      : new PathKitError(
+          `[Constraint] Parameter '${paramName}' expects numeric value, instead got '${String(value)}'.`,
+          'constraint-violation',
+          paramName,
+        );
   }
 
   if (!prepare(params)(value)) {
@@ -37,7 +37,7 @@ const range: ConstraintValidation = (paramName, value, params) => {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" must be a number between ${String(min)} and ${String(
         max,
-      )}, instead received "${receivedValue}"`,
+      )}, instead received "${String(value)}"`,
       'constraint-violation',
       paramName,
     );
@@ -79,7 +79,7 @@ range.verify = (paramName, params) => {
 };
 
 range.toRegExp = () => {
-  return '\\d+(?:\\.\\d+)?';
+  return '-?\\d+(?:\\.\\d+)?';
 };
 
 range.prepare = prepare;

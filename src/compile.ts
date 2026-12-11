@@ -161,8 +161,9 @@ const compile = ((
     }
 
     const value = is.array(rawValue) ? rawValue.join(delimiter) : rawValue;
+    const empty = value === '';
 
-    if (is.nullish(value) || (value === '' && !optional)) {
+    if (is.nullish(value) || (empty && !optional)) {
       if (optional) {
         return '';
       }
@@ -183,7 +184,7 @@ const compile = ((
       );
     }
 
-    if (segment.constraints.length) {
+    if (segment.constraints.length && !empty) {
       validateConstraints(name, value, segment.constraints);
     }
 

@@ -48,9 +48,8 @@ minlength.verify = (paramName, params) => {
   }
 };
 
-minlength.toRegExp = () => {
-  return '.*';
-};
+// Brings no pattern, so the param keeps its own and never spans a delimiter.
+minlength.toRegExp = () => '';
 
 minlength.prepare = prepare;
 

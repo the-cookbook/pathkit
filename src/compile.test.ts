@@ -190,9 +190,9 @@ describe('compile()', () => {
   });
 
   describe('int constraint', () => {
-    it.each([3.14, '1.5', '1e3', ' 42'])('should reject the non-integer %j', (id) => {
+    it.each([3.14, '1.5', '1e3', ' 42'])('should reject %j, which is not plain digits', (id) => {
       expect(() => compile<string>('/users/{id:int}')({ id })).toThrow(
-        `Parameter "id" must be an integer, instead got '${String(id)}'`,
+        `Parameter "id" must be an integer written as plain digits (like 42 or -7), instead got '${String(id)}'`,
       );
     });
 
@@ -506,11 +506,29 @@ describe('compile()', () => {
     },
   );
 
-  it('should keep validating constraints of an empty optional parameter', () => {
-    // @ts-expect-error: tests the runtime error for input the types reject
-    expect(() => compile('/page/{number:decimal?}')({ number: '' })).toThrow(
-      'Parameter "number" must be a decimal number',
-    );
+  it.each(['decimal', 'int', 'uuid', 'hex', 'regex(\\d+)', 'minlength(3)', 'list(a|b)'])(
+    'should leave out an empty optional parameter without checking its %s constraint',
+    (constraint) => {
+      expect(compile(`/page/{value:${constraint}?}`)({ value: '' })).toBe('/page');
+      expect(compile(`/page/{value:${constraint}?}/edit`)({ value: '' })).toBe('/page/edit');
+    },
+  );
+
+  it.each(['/a/{x?}', '/a/{x:uuid?}'])(
+    'should still pass an empty optional value of %s to the encoder',
+    (route) => {
+      expect(compile(route, { encode: (value) => `*${value}*` })({ x: '' })).toBe('/a/**');
+    },
+  );
+
+  it.each([
+    ['/a/{h:int}/b', 'Parameter "h" must be a number'],
+    ['/a/{h:min(0)}/b', 'Parameter "h" must be a number'],
+    ['/a/{h:decimal}/b', 'Parameter "h" must be a decimal number'],
+    ['/a/{h:hex}/b', 'Parameter "h" must be a string of hexadecimal digits'],
+    ['/a/{h:hex?}/b', 'Parameter "h" must be a string of hexadecimal digits'],
+  ])('should not let an empty String object drop the param of %s', (route, message) => {
+    expect(() => compile(route)({ h: new String('') as unknown as string })).toThrow(message);
   });
 
   it('should join wildcard array values with default delimiter', () => {

@@ -147,9 +147,35 @@ describe('route types', () => {
       expect(compile('/{p:list(1|2|true|x)}')({ p: true })).toBe('/true');
     });
 
+    it('should accept no number for list values that a number does not print as', () => {
+      expectTypeOf<InferCompileParams<'/{month:list(01|02|12)}'>>().toEqualTypeOf<{
+        month: '01' | '02' | '12' | 12;
+      }>();
+      expectTypeOf<InferCompileParams<'/{n:list(Infinity|1e3|1.0| 1)}'>>().toEqualTypeOf<{
+        n: 'Infinity' | '1e3' | '1.0' | ' 1';
+      }>();
+      expectTypeOf<InferCompileParams<'/{n:list(-1|1.5|0)}'>>().toEqualTypeOf<{
+        n: '-1' | '1.5' | '0' | -1 | 1.5 | 0;
+      }>();
+      // @ts-expect-error: 1 prints as '1', which is not a listed value
+      expect(() => compile('/{month:list(01|02|12)}')({ month: 1 })).toThrow('must be one of');
+    });
+
     it('should intersect the inputs of chained constraints', () => {
       expectTypeOf<InferCompileParams<'/{n:int:list(1|x)}'>>().toEqualTypeOf<{ n: '1' | 1 }>();
       expectTypeOf<InferCompileParams<'/{n:uuid:minlength(3)}'>>().toEqualTypeOf<{ n: string }>();
+    });
+
+    it('should take only strings for hex params', () => {
+      expectTypeOf<InferCompileParams<'/{h:hex:length(24)}'>>().toEqualTypeOf<{ h: string }>();
+      // @ts-expect-error: 255 would print as '255', which reads as 0x255
+      expectTypeOf(compile('/{h:hex}')).toBeCallableWith({ h: 255 });
+    });
+
+    it('should keep the base type for length', () => {
+      expectTypeOf<InferCompileParams<'/{c:length(3)}'>>().toEqualTypeOf<{
+        c: string | number | boolean;
+      }>();
     });
 
     it('should keep the base type for constraints it cannot narrow', () => {
@@ -206,13 +232,48 @@ describe('route types', () => {
       const result = match('/users/{id:int}')('/users/42');
 
       expect(result).toEqual({ match: true, path: '/users/42', params: { id: '42' } });
-      expectTypeOf(result).toEqualTypeOf<MatchResult<{ id: string }>>();
+      expectTypeOf(result).toEqualTypeOf<MatchResult<{ id: `${number}` }>>();
 
       if (result.match) {
-        expectTypeOf(result.params.id).toEqualTypeOf<string>();
+        expectTypeOf(result.params.id).toEqualTypeOf<`${number}`>();
         // @ts-expect-error: undeclared param
         expect(result.params.nonexistent).toBeUndefined();
       }
+    });
+
+    it('should type numeric params as numeric text', () => {
+      expectTypeOf<
+        InferMatchParams<'/{a:int}/{b:decimal}/{c:min(1)}/{d:max(5)}/{e:range(1,9)?}'>
+      >().toEqualTypeOf<{
+        a: `${number}`;
+        b: `${number}`;
+        c: `${number}`;
+        d: `${number}`;
+        e?: `${number}`;
+      }>();
+      expectTypeOf<InferMatchParams<'/{n:int:list(1|x)}'>>().toEqualTypeOf<{ n: '1' }>();
+      expectTypeOf<InferMatchParams<'/{n:int:maxlength(3)}'>>().toEqualTypeOf<{
+        n: `${number}`;
+      }>();
+    });
+
+    it('should pass matched params back to compile()', () => {
+      const route = '/projects/{projectId:int}/issues/{issueId:int:range(1,999)}';
+      const result = match(route)('/projects/12/issues/99');
+
+      if (result.match) {
+        expect(compile(route)(result.params)).toBe('/projects/12/issues/99');
+        expect(compile('/projects/{projectId:int}')({ projectId: result.params.projectId })).toBe(
+          '/projects/12',
+        );
+      }
+    });
+
+    it('should type hex and length params as strings', () => {
+      expectTypeOf<InferMatchParams<'/{h:hex:length(24)}/{c:length(3)}'>>().toEqualTypeOf<{
+        h: string;
+        c: string;
+      }>();
     });
 
     it('should type a missing optional param as an optional key', () => {

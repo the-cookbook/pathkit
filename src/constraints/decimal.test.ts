@@ -30,27 +30,54 @@ describe('constraints/decimal', () => {
       }).not.toThrow();
     });
 
-    it.each([
-      [''],
-      [' '],
-      ['foo'],
-      ['1.'],
-      ['.1'],
-      ['1.2.3'],
-      ['1e5'],
-      ['0x10'],
-      ['Infinity'],
-      ['NaN'],
-    ])('should throw when value "%s" is not a valid decimal', (value) => {
+    it.each([[''], [' '], ['foo'], ['1.2.3'], ['NaN'], ['-']])(
+      'should throw when value "%s" is not a number',
+      (value) => {
+        expect(() => {
+          decimal('page', value, '');
+        }).toThrow(/must be a decimal number, instead got 'string'/i);
+      },
+    );
+
+    it.each([['1.'], ['.1'], ['1e5'], ['0x10'], ['Infinity'], [' 1.5'], ['+1.5'], ['-.5']])(
+      'should throw when value "%s" is a number not written as plain digits',
+      (value) => {
+        expect(() => {
+          decimal('page', value, '');
+        }).toThrow(
+          `Parameter "page" must be a number written as plain digits (like 42 or -1.5), instead got '${value}'`,
+        );
+      },
+    );
+
+    it.each([1e-7, 1e21, -Infinity, NaN])(
+      'should throw for the number %s, which prints in exponent form or is not finite',
+      (value) => {
+        expect(() => {
+          decimal('page', value, '');
+        }).toThrow(/must be (a number written as plain digits|a decimal number)/);
+      },
+    );
+
+    it.each([0.000001, -0, 0, 1.5, -2.25, 1e20, '0.5', '-0.5', '10', '01.50'])(
+      'should accept %j',
+      (value) => {
+        expect(() => {
+          decimal('page', value, '');
+        }).not.toThrow();
+      },
+    );
+
+    it.each([null, undefined])('should throw when value is %s', (value) => {
       expect(() => {
-        decimal('page', value, '');
-      }).toThrow(/must be a decimal number, instead got 'string'/i);
+        decimal('page', value as unknown as undefined, '');
+      }).toThrow(/must be a decimal number/i);
     });
 
-    it.each([null, undefined])('should throw when value is %s', () => {
+    it('should reject an empty boxed string', () => {
       expect(() => {
-        decimal('page', '', '');
-      }).toThrow(/must be a decimal number/i);
+        decimal('page', new String('') as unknown as string, '');
+      }).toThrow('Parameter "page" must be a decimal number, instead got \'string\'');
     });
   });
 

@@ -1,28 +1,30 @@
-import { is } from '../utils/is';
 import { typeOf } from '../utils/type-of';
 import { PathKitError } from '../errors';
+import { isDecimal, plainDigitsError, readsAsNumber } from './numeric';
 import type { ConstraintTest, ConstraintValidation } from '../contracts';
 
 const prepare = (params: string): ConstraintTest => {
   const maxValue = +params;
 
-  return (value) => !is.nullish(value) && +value <= maxValue;
+  return (value) => Number(value) <= maxValue && isDecimal(value);
 };
 
 const max: ConstraintValidation = (paramName, value, params) => {
   max.verify(paramName, params);
 
-  if (is.nullish(value) || Number.isNaN(+value)) {
-    throw new PathKitError(
-      `[Constraint] Parameter "${paramName}" must be a number, instead got '${typeOf(value)}'`,
-      'constraint-violation',
-      paramName,
-    );
+  if (!isDecimal(value)) {
+    throw readsAsNumber(value)
+      ? plainDigitsError(paramName, value, false)
+      : new PathKitError(
+          `[Constraint] Parameter "${paramName}" must be a number, instead got '${typeOf(value)}'`,
+          'constraint-violation',
+          paramName,
+        );
   }
 
-  if (!prepare(params)(value)) {
-    const maxValue = +params;
+  const maxValue = +params;
 
+  if (Number(value) > maxValue) {
     throw new PathKitError(
       `[Constraint] Parameter "${paramName}" value must be no more than ${maxValue.toString()}, instead got '${String(value)}'`,
       'constraint-violation',

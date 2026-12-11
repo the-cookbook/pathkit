@@ -48,9 +48,8 @@ maxlength.verify = (paramName, params) => {
   }
 };
 
-maxlength.toRegExp = () => {
-  return '.*';
-};
+// Brings no pattern, so the param keeps its own and never spans a delimiter.
+maxlength.toRegExp = () => '';
 
 maxlength.prepare = prepare;
 

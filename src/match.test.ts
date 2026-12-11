@@ -1096,6 +1096,25 @@ describe('match', () => {
       );
     });
 
+    it.each([
+      [
+        '/a/{x:regex(?:abc)}',
+        'Invalid regular expression: /^/a/(?<x>?:abc)/?$/i: Nothing to repeat',
+      ],
+      [
+        '/a/{x:d}/{y}',
+        'Invalid regular expression: /^/a/(?<x>?:\\d+)/(?<y>[^/]+)/?$/i: Nothing to repeat',
+      ],
+    ])('should report a constraint pattern that starts with ? for %s', (route, message) => {
+      const d = createConstraint({
+        parse: () => undefined,
+        verify: () => undefined,
+        toRegExp: () => '?:\\d+',
+      });
+
+      expect(() => match(route, { constraints: { d } })).toThrow(message);
+    });
+
     it('should report a param name that is not a valid group name', () => {
       expect(() => match('/a/{na-me}')).toThrow('Invalid capture group name');
     });
@@ -1105,9 +1124,52 @@ describe('match', () => {
     });
   });
 
-  it.each(['1.5', '1e3'])('should reject the non-integer %s in strict mode', (id) => {
+  it.each([
+    '/x/{n:regex(\\d*):int}',
+    '/x/{n:regex(\\d*):decimal}',
+    '/x/{n:regex(\\d*):range(-5,5)}',
+  ])('should not pass an empty value to a numeric constraint of %s', (route) => {
+    expect(match(route)('/x/')).toEqual({ match: false, params: null });
+  });
+
+  it.each(['/x/{*n:min(0)}', '/x/{*n:max(0)}', '/x/{*n:int}'])(
+    'should reject an empty value for a numeric constraint of %s in strict mode',
+    (route) => {
+      expect(() => match(route, { strict: true })('/x/')).toThrow(
+        'Parameter "n" must be a number, instead got \'string\'',
+      );
+    },
+  );
+
+  it.each([
+    '/posts/{*x:max(10)?}',
+    '/posts/{*x:int?}',
+    '/posts/{*x:decimal?}',
+    '/posts/{*x:uuid?}',
+  ])('should leave out an empty optional param of %s without checking its constraints', (route) => {
+    expect(match(route, { strict: true })('/posts/')).toEqual({
+      match: true,
+      path: '/posts/',
+      params: {},
+    });
+    expect(match(route, { strict: true })('/posts')).toEqual({
+      match: true,
+      path: '/posts',
+      params: {},
+    });
+  });
+
+  it('should keep an empty optional param without constraints', () => {
+    expect(match('/posts/{*x?}', { strict: true })('/posts/')).toEqual({
+      match: true,
+      path: '/posts/',
+      params: { x: '' },
+    });
+  });
+
+  it.each(['1.5', '1e3'])('should reject %s for an int param in strict mode', (id) => {
     expect(() => match('/users/{id:int}', { strict: true })(`/users/${id}`)).toThrow(
-      `Parameter "id" must be an integer, instead got '${id}'`,
+      `Parameter "id" must be an integer written as plain digits (like 42 or -7), instead got '${id}'`,
     );
     expect(match('/users/{id:int}')(`/users/${id}`)).toEqual({ match: false, params: null });
   });
@@ -1695,7 +1757,7 @@ describe('match', () => {
   });
 
   describe('constraints option', () => {
-    const hex = createConstraint({
+    const rgb = createConstraint({
       parse: (paramName, value) => {
         if (!/^[0-9a-f]+$/i.test(String(value))) {
           throw new Error(`${paramName} must be hex`);
@@ -1706,29 +1768,29 @@ describe('match', () => {
     });
 
     it('should resolve scoped constraints without registering them', () => {
-      const matcher = match('/color/{value:hex}', { constraints: { hex } });
+      const matcher = match('/color/{value:rgb}', { constraints: { rgb } });
 
       expect(matcher('/color/ff00aa')).toMatchObject({ match: true, params: { value: 'ff00aa' } });
       expect(matcher('/color/zz')).toEqual({ match: false, params: null });
-      expect(hasConstraint('hex')).toBe(false);
+      expect(hasConstraint('rgb')).toBe(false);
     });
 
     it('should use scoped constraints in strict mode', () => {
-      const matcher = match('/color/{value:hex}', { strict: true, constraints: { hex } });
+      const matcher = match('/color/{value:rgb}', { strict: true, constraints: { rgb } });
 
       expect(matcher('/color/ff')).toMatchObject({ match: true });
       expect(() => matcher('/color/zz')).toThrow('value must be hex');
     });
 
     it('should prefer scoped constraints over registered ones', () => {
-      expect(match('/{id:int}', { constraints: { int: hex } })('/ff')).toMatchObject({
+      expect(match('/{id:int}', { constraints: { int: rgb } })('/ff')).toMatchObject({
         match: true,
         params: { id: 'ff' },
       });
     });
 
     it('should fall back to registered constraints', () => {
-      expect(match('/{id:int}', { constraints: { hex } })('/abc')).toEqual({
+      expect(match('/{id:int}', { constraints: { rgb } })('/abc')).toEqual({
         match: false,
         params: null,
       });
@@ -1743,8 +1805,8 @@ describe('match', () => {
         toRegExp: () => '[0-9a-f]+',
       });
 
-      expect(match('/{v:hex}', { constraints: { hex } })('/ff')).toMatchObject({ match: true });
-      expect(match('/{v:hex}', { constraints: { hex: rejectAll } })('/ff')).toEqual({
+      expect(match('/{v:rgb}', { constraints: { rgb } })('/ff')).toMatchObject({ match: true });
+      expect(match('/{v:rgb}', { constraints: { rgb: rejectAll } })('/ff')).toEqual({
         match: false,
         params: null,
       });

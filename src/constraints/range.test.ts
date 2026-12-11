@@ -1,4 +1,6 @@
 import range from './range';
+import compile from '../compile';
+import match from '../match';
 
 describe('constraints/range', () => {
   it('should return throw when there is no parameters declared', () => {
@@ -62,8 +64,46 @@ describe('constraints/range', () => {
   describe('toRegExp()', () => {
     it('should mount RegExp string correct', () => {
       // @ts-expect-error: type error expect for test assertion
-      expect(range.toRegExp()).toEqual('\\d+(?:\\.\\d+)?');
-      expect(range.toRegExp('')).toEqual('\\d+(?:\\.\\d+)?');
+      expect(range.toRegExp()).toEqual('-?\\d+(?:\\.\\d+)?');
+      expect(range.toRegExp('')).toEqual('-?\\d+(?:\\.\\d+)?');
+    });
+
+    it('should match negative values', () => {
+      const matcher = match('/t/{n:range(-5,5)}');
+
+      expect(matcher('/t/-3')).toMatchObject({ match: true, params: { n: '-3' } });
+      expect(matcher('/t/-5')).toMatchObject({ match: true, params: { n: '-5' } });
+      expect(matcher('/t/-6')).toEqual({ match: false, params: null });
+      expect(match('/t/{n:range(1,5)}')('/t/-3')).toEqual({ match: false, params: null });
+      expect(compile('/t/{n:range(-5,5)}')({ n: -3 })).toBe('/t/-3');
+    });
+  });
+
+  describe('number form', () => {
+    it.each(['0x10', '1e3', ' 3', '+3', '3.', '.5', 'Infinity', 1e21, 1e-7, Infinity])(
+      'should reject %j, which is not written as plain digits',
+      (value) => {
+        expect(() => {
+          range('page', value, '-5,5');
+        }).toThrow(
+          `Parameter "page" must be a number written as plain digits (like 42 or -1.5), instead got '${String(value)}'`,
+        );
+      },
+    );
+
+    it.each(['abc', '', ' ', '-', '1_000', true, undefined])(
+      'should reject %j, which is not a number',
+      (value) => {
+        expect(() => {
+          range('page', value, '-5,5');
+        }).toThrow(/'page' expects numeric value, instead got '(abc| |-|1_000|true|undefined)?'/);
+      },
+    );
+
+    it.each(['-5', '-4.5', '0', '01', '5', -0, 2.5, '-0.000001'])('should accept %j', (value) => {
+      expect(() => {
+        range('page', value, '-5,5');
+      }).not.toThrow();
     });
   });
 });

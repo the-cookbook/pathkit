@@ -221,11 +221,11 @@ const buildOptionalParamPattern = (
 };
 
 const plainGroupName = /^[$A-Z_a-z][\w$]*$/;
-const captureSyntax = /\((?!\?)|\(\?<(?![=!])|\\k/;
+const captureSyntax = /^\?|\((?!\?)|\(\?<(?![=!])|\\k/;
 
 // Unnamed groups avoid the per-match `groups` object. They behave identically only when every name is
-// a valid group name and no constraint pattern adds groups or named back-references, or can swallow
-// the next group (an open `[` class or a trailing `\`). Otherwise the original named-group regex is
+// a valid group name and no constraint pattern adds groups or named back-references, turns its own
+// group into syntax (a leading `?`) or can swallow the next group (an open `[` class or a trailing `\`). Otherwise the original named-group regex is
 // built, which also reproduces compile errors unchanged.
 const isIndexSafe = (name: string, constraintPattern: string | undefined): boolean =>
   plainGroupName.test(name) &&
@@ -640,7 +640,9 @@ const match = ((route: string, options: MatchOptions & ConstraintOptions = {}) =
       const { name, index, formatted, segment } = compiledParams[i]!;
       const value = named ? result.groups?.[name] : result[index];
 
-      if (is.nullish(value)) {
+      // An empty optional param with constraints counts as not set, as in `compile()`: it is left out
+      // unchecked, so a matched value always passes its constraints.
+      if (is.nullish(value) || (!value && segment.optional && segment.constraints.length)) {
         continue;
       }
 

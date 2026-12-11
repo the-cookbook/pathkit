@@ -1,4 +1,5 @@
 import minlength from './minlength';
+import match from '../match';
 
 describe('constraints/minlength', () => {
   describe('validation', () => {
@@ -49,11 +50,20 @@ describe('constraints/minlength', () => {
   });
 
   describe('toRegExp()', () => {
-    it('should return the minlength RegExp source', () => {
-      expect(minlength.toRegExp('')).toEqual('.*');
+    it('should bring no pattern of its own', () => {
+      expect(minlength.toRegExp('3')).toBe('');
     });
 
-    const regexp = new RegExp(`^(?:${minlength.toRegExp('')})(?![\\s\\S])`, 'su');
+    it('should keep a param within one segment', () => {
+      const matcher = match('/u/{name:minlength(1)}/edit');
+
+      expect(matcher('/u/ab/cd/edit')).toEqual({ match: false, params: null });
+      expect(matcher('/u/abc/edit')).toMatchObject({ match: true, params: { name: 'abc' } });
+      expect(match('/f/{*path:minlength(1)}')('/f/a/b')).toMatchObject({
+        match: true,
+        params: { path: 'a/b' },
+      });
+    });
 
     const values = [
       // numbers
@@ -118,8 +128,18 @@ describe('constraints/minlength', () => {
       'foo\tbar',
     ];
 
-    it.each(values)('should match any value "%s"', (value) => {
-      expect(regexp.test(value)).toBe(true);
+    it.each(values.filter((value) => !value.includes('/')))(
+      'should match any single-segment value "%s"',
+      (value) => {
+        expect(match('/u/{v:minlength(1)}')(`/u/${value}`)).toMatchObject({
+          match: true,
+          params: { v: value },
+        });
+      },
+    );
+
+    it('should not match a value that spans a delimiter', () => {
+      expect(match('/u/{v:minlength(1)}')('/u/foo/bar')).toEqual({ match: false, params: null });
     });
   });
 });

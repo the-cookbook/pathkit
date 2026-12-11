@@ -6,6 +6,8 @@ type RouteParam = Pick<ParameterSegment, 'name' | 'optional' | 'wildcard' | 'con
 
 type Scalar = string | number | boolean;
 
+type NumericConstraint = 'int' | 'decimal' | 'min' | 'max' | 'range';
+
 // The lexer's token characters, and the characters `String.prototype.trim` removes.
 type Special = '{' | '}' | ':' | '?' | '*' | ',' | '(' | ')' | '\\';
 type Whitespace =
@@ -154,10 +156,14 @@ type ListValues<
   Values extends string = never,
 > = Text extends `${infer Value}|${infer Rest}` ? ListValues<Rest, Values | Value> : Values | Text;
 
-// A list value can be given as the number or boolean it prints as.
+// A list value can be given as the number or boolean that prints as it: `12` for '12', none for '01'.
 type ListInput<Value extends string> =
   | Value
-  | (Value extends `${infer Number extends number}` ? Number : never)
+  | (Value extends `${infer Number extends number}`
+      ? `${Number}` extends Value
+        ? Number
+        : never
+      : never)
   | (Value extends `${infer Boolean extends boolean}` ? Boolean : never);
 
 // A scoped constraint replaces the built-in of the same name, so its param keeps the base type.
@@ -167,9 +173,9 @@ type ConstraintInput<
   Scoped extends string,
 > = Type extends Scoped
   ? Scalar
-  : Type extends 'int' | 'decimal' | 'min' | 'max' | 'range'
+  : Type extends NumericConstraint
     ? number | `${number}`
-    : Type extends 'uuid'
+    : Type extends 'uuid' | 'hex'
       ? string
       : Type extends 'list'
         ? ListInput<ListValues<Params>>
@@ -179,7 +185,13 @@ type ConstraintOutput<
   Type extends string,
   Params extends string,
   Scoped extends string,
-> = Type extends Scoped ? string : Type extends 'list' ? ListValues<Params> : string;
+> = Type extends Scoped
+  ? string
+  : Type extends 'list'
+    ? ListValues<Params>
+    : Type extends NumericConstraint
+      ? `${number}`
+      : string;
 
 type InputOf<
   Constraints extends readonly Constraint[],

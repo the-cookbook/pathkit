@@ -1,4 +1,5 @@
 import maxlength from './maxlength';
+import match from '../match';
 
 describe('constraints/maxlength', () => {
   describe('validation', () => {
@@ -50,11 +51,25 @@ describe('constraints/maxlength', () => {
   });
 
   describe('toRegExp()', () => {
-    it('should return the maxlength RegExp source', () => {
-      expect(maxlength.toRegExp('')).toEqual('.*');
+    it('should bring no pattern of its own', () => {
+      expect(maxlength.toRegExp('3')).toBe('');
     });
 
-    const regexp = new RegExp(`^(?:${maxlength.toRegExp('')})(?![\\s\\S])`, 'su');
+    it('should keep a param within one segment', () => {
+      const matcher = match('/u/{name:maxlength(64)}/edit');
+
+      expect(matcher('/u/ab/cd/edit')).toEqual({ match: false, params: null });
+      expect(matcher('/u/abc/edit')).toMatchObject({ match: true, params: { name: 'abc' } });
+      expect(match('/f/{*path:maxlength(64)}')('/f/a/b')).toMatchObject({
+        match: true,
+        params: { path: 'a/b' },
+      });
+    });
+
+    it('should not match an empty value', () => {
+      expect(match('/u/{name:maxlength(5)}')('/u/')).toEqual({ match: false, params: null });
+      expect(match('/f/{a}.{b:maxlength(5)}')('/f/x.')).toEqual({ match: false, params: null });
+    });
 
     const values = [
       // numbers
@@ -119,8 +134,18 @@ describe('constraints/maxlength', () => {
       'foo\tbar',
     ];
 
-    it.each(values)('should match any value "%s"', (value) => {
-      expect(regexp.test(value)).toBe(true);
+    it.each(values.filter((value) => !value.includes('/')))(
+      'should match any single-segment value "%s"',
+      (value) => {
+        expect(match('/u/{v:maxlength(64)}')(`/u/${value}`)).toMatchObject({
+          match: true,
+          params: { v: value },
+        });
+      },
+    );
+
+    it('should not match a value that spans a delimiter', () => {
+      expect(match('/u/{v:maxlength(64)}')('/u/foo/bar')).toEqual({ match: false, params: null });
     });
   });
 });

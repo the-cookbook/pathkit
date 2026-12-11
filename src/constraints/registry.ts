@@ -10,6 +10,8 @@ import max from './max';
 import minlength from './minlength';
 import maxlength from './maxlength';
 import uuid from './uuid';
+import hex from './hex';
+import length from './length';
 
 interface ConstraintRegistry {
   int: ConstraintValidation;
@@ -27,6 +29,8 @@ const builtInConstraints: ConstraintRegistry = {
   minlength,
   maxlength,
   uuid,
+  hex,
+  length,
   list,
   range,
   regex,

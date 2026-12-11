@@ -15,12 +15,33 @@ describe('constraints/int', () => {
     }).toThrow(/must be a number, instead got 'string'/i);
   });
 
-  it.each([3.14, -1.5, 1e21, '1.5', '1.0', '1e3', ' 42', '+5', '0x10', 'Infinity'])(
-    'should reject the non-integer %j',
+  it.each([
+    3.14,
+    -1.5,
+    1e21,
+    Infinity,
+    '1.5',
+    '1.0',
+    '1e3',
+    ' 42',
+    '+5',
+    '0x10',
+    '0b11',
+    'Infinity',
+  ])('should reject %j, which is not written as plain digits', (value) => {
+    expect(() => {
+      int('page', value, '');
+    }).toThrow(
+      `Parameter "page" must be an integer written as plain digits (like 42 or -7), instead got '${String(value)}'`,
+    );
+  });
+
+  it.each(['abc', '', ' ', '-', NaN, undefined])(
+    'should reject %j, which is not a number',
     (value) => {
       expect(() => {
         int('page', value, '');
-      }).toThrow(`Parameter "page" must be an integer, instead got '${String(value)}'`);
+      }).toThrow(/must be a number, instead got '(string|number|undefined)'/);
     },
   );
 
@@ -30,7 +51,7 @@ describe('constraints/int', () => {
     }).toThrow('Parameter "page" must be a number, instead got \'boolean\'');
   });
 
-  it.each([42, -7, 0, -0, '01', '-0', ''])('should accept %j', (value) => {
+  it.each([42, -7, 0, -0, '01', '-0'])('should accept %j', (value) => {
     expect(() => {
       int('page', value, '');
     }).not.toThrow();
@@ -42,7 +63,13 @@ describe('constraints/int', () => {
     }).not.toThrow();
     expect(() => {
       int('page', new Number(3.5) as unknown as number, '');
-    }).toThrow('Parameter "page" must be an integer, instead got \'3.5\'');
+    }).toThrow("must be an integer written as plain digits (like 42 or -7), instead got '3.5'");
+  });
+
+  it('should reject an empty boxed string', () => {
+    expect(() => {
+      int('page', new String('') as unknown as string, '');
+    }).toThrow('Parameter "page" must be a number, instead got \'string\'');
   });
 
   it('should return throw when param is defined', () => {
