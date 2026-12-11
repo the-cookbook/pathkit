@@ -77,6 +77,37 @@ const tryCall = <T>(call: () => T): T | undefined => {
   }
 };
 
+describe('optional params after text', () => {
+  it.each<[string, Record<string, string | number>, string?]>([
+    ['/users{id?}', {}],
+    ['/users{id?}', { id: '42' }],
+    ['/users-{id?}', {}],
+    ['/users-{id?}', { id: '1' }],
+    ['/file.{ext?}', {}],
+    ['/file.{ext?}', { ext: 'js' }],
+    ['/a{x?}/b', {}],
+    ['/a{x?}/b', { x: '1' }],
+    ['/a.{x?}.{y?}', {}],
+    ['/a.{x?}.{y?}', { y: 'c' }],
+    ['/files-{*rest?}', { rest: 'a/b' }],
+    ['/users{id:int?}', {}],
+    ['/users{id:int?}', { id: 7 }],
+    ['/users/{id?}', {}],
+    ['a::{x}', { x: 'b:c' }, '::'],
+    ['a::{x}::{y?}', { x: 'b' }, '::'],
+    ['a::{x}::{y?}', { x: 'b', y: 'c' }, '::'],
+    ['a::{x?}', {}, '::'],
+    ['/users{id?}', {}, ''],
+  ])('should match what compile() builds for %s with %o', (route, params, delimiter = '/') => {
+    const build = compile<string>(route, { delimiter });
+    const path = build(params);
+    const result = match(route, { delimiter })(path);
+
+    expect(result.match, path).toBe(true);
+    expect(build(result.params as Record<string, string>)).toBe(path);
+  });
+});
+
 describe('built-in constraints', () => {
   describe.each(routes)('%s', (route) => {
     const build = compile<string>(route);

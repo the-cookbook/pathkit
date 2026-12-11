@@ -9,7 +9,13 @@ import { PathKitError } from './errors';
 import { createConstraintResolver, type ConstraintResolver } from './utils/get-constraint';
 import { is } from './utils/is';
 import { isLiteralToken, isParameterToken } from './utils/segment-filters';
-import type { ConstraintOptions, MatchedParam, ParameterSegment, RouteSegment } from './contracts';
+import type {
+  ConstraintOptions,
+  LiteralSegment,
+  MatchedParam,
+  ParameterSegment,
+  RouteSegment,
+} from './contracts';
 import type { MatchParams, ScopedConstraints, ValidRoute } from './route-params';
 
 type WildcardFormat = 'string' | 'array';
@@ -110,10 +116,18 @@ const decodeMatchedValue = (value: string, decode: ResolvedMatchOptions['decode'
   return decode(value);
 };
 
+// A longer delimiter excludes only itself from a value, not each of its characters: `::` allows `a:b`.
 const getDefaultParamPattern = (
   paramSegment: ParameterSegment,
+  delimiter: string,
   escapedDelimiter: string,
-): string => (paramSegment.wildcard ? '.*' : `[^${escapedDelimiter}]+`);
+): string => {
+  if (paramSegment.wildcard) {
+    return '.*';
+  }
+
+  return delimiter.length > 1 ? `(?:(?!${escapedDelimiter})[^])+` : `[^${escapedDelimiter}]+`;
+};
 
 const throwUnregisteredConstraint = (paramName: string, type: string): never => {
   throw new PathKitError(
@@ -176,7 +190,11 @@ const getRegexEnding = (
   options: ResolvedMatchOptions,
 ): string => {
   if (options.end) {
-    return options.trailing ? `${escapedDelimiter}?$` : '$';
+    if (!options.trailing || !escapedDelimiter) {
+      return '$';
+    }
+
+    return options.delimiter.length > 1 ? `(?:${escapedDelimiter})?$` : `${escapedDelimiter}?$`;
   }
 
   if (routeSource.endsWith(escapedDelimiter)) {
@@ -198,6 +216,17 @@ const assertUniqueParamName = (name: string, seenParamNames: Set<string>): void 
   seenParamNames.add(name);
 };
 
+// Only a delimiter before an optional param is left out with it, as `compile()` prunes it. Any other
+// text before it stays required: `/users{id?}` matches `/users`.
+const endsWithDelimiter = (
+  segment: RouteSegment | undefined,
+  delimiter: string,
+): segment is LiteralSegment & { value: string } =>
+  segment !== undefined &&
+  isLiteralToken(segment) &&
+  delimiter !== '' &&
+  segment.value?.endsWith(delimiter) === true;
+
 const buildOptionalParamPattern = (
   group: string,
   segmentIndex: number,
@@ -207,17 +236,13 @@ const buildOptionalParamPattern = (
 ): string => {
   const previousSegment = segments[segmentIndex - 1];
 
-  if (!previousSegment || !isLiteralToken(previousSegment) || !previousSegment.value) {
+  if (!endsWithDelimiter(previousSegment, delimiter)) {
     return `${group}?`;
   }
 
-  const previousLiteral = previousSegment.value;
-  const separator = previousLiteral.at(-1) ?? delimiter;
-  const precedingLiteral = previousLiteral.slice(0, -1);
-
   regexParts.pop();
 
-  return `${escapeRegex(precedingLiteral)}(?:${escapeRegex(separator)}${group})?`;
+  return `${escapeRegex(previousSegment.value.slice(0, -delimiter.length))}(?:${escapeRegex(delimiter)}${group})?`;
 };
 
 const plainGroupName = /^[$A-Z_a-z][\w$]*$/;
@@ -324,7 +349,8 @@ const compileRoute = (
     params.push({
       name: segment.name,
       index: params.length + 1,
-      source: constraintPattern ?? getDefaultParamPattern(segment, escapedDelimiter),
+      source:
+        constraintPattern ?? getDefaultParamPattern(segment, options.delimiter, escapedDelimiter),
       formatted: formattedParam,
       segment: prepared,
     });
@@ -334,8 +360,8 @@ const compileRoute = (
 };
 
 // A route that starts with literal text rejects most paths by one character before its regex runs.
-// The probe skips the literal's last character when an optional param follows, since the pattern
-// makes that character optional, and skips the delimiter, which nearly every path has. Without the
+// The probe skips a delimiter that ends the literal when an optional param follows, since the pattern
+// makes it optional, and skips the delimiter, which nearly every path has. Without the
 // `sensitive` option, ASCII letters compare through bit 0x20, which is exact for the regex `i` flag:
 // no other character folds to an ASCII letter.
 const createProbe = (
@@ -344,7 +370,10 @@ const createProbe = (
 ): Probe | undefined => {
   const [first, next] = segments;
   const text = first && isLiteralToken(first) ? (first.value ?? '') : '';
-  const end = next && isParameterToken(next) && next.optional ? text.length - 1 : text.length;
+  const end =
+    next && isParameterToken(next) && next.optional && endsWithDelimiter(first, options.delimiter)
+      ? text.length - options.delimiter.length
+      : text.length;
 
   for (let i = 0; i < end; i++) {
     const code = text.charCodeAt(i);
@@ -461,10 +490,7 @@ const planReadSteps = (
     const previous = segments[i - 1];
 
     if (optional || wildcard) {
-      if (
-        next ||
-        (optional && !(previous && isLiteralToken(previous) && previous.value?.endsWith(delimiter)))
-      ) {
+      if (next || (optional && !endsWithDelimiter(previous, delimiter))) {
         return undefined;
       }
     } else if (next && !(isLiteralToken(next) && next.value?.startsWith(delimiter))) {
@@ -577,9 +603,8 @@ const match = ((route: string, options: MatchOptions & ConstraintOptions = {}) =
   const { params: compiledParams, constrained, formatted } = compiled;
 
   // Only the plain and slicing matchers probe. A constraint pattern can hold any regex, even an
-  // alternation that escapes its group, and an empty delimiter lets the pattern's ending quantify the
-  // route's last character.
-  const probe = constrained || !delimiter ? undefined : createProbe(segments, resolvedOptions);
+  // alternation that escapes its group.
+  const probe = constrained ? undefined : createProbe(segments, resolvedOptions);
 
   if (!compiled.named && !constrained) {
     const steps = planReadSteps(segments, compiledParams, resolvedOptions);

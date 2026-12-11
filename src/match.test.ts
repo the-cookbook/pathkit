@@ -95,6 +95,90 @@ describe('match', () => {
     });
   });
 
+  describe('optional params after text', () => {
+    it.each([
+      { route: '/users{id?}', path: '/users', params: {} },
+      { route: '/users{id?}', path: '/USERS', params: {} },
+      { route: '/users{id?}', path: '/users42', params: { id: '42' } },
+      { route: '/users{id?}', path: '/users/', params: {} },
+      { route: '/users-{id?}', path: '/users-', params: {} },
+      { route: '/users-{id?}', path: '/users-1', params: { id: '1' } },
+      { route: '/file.{ext?}', path: '/file.', params: {} },
+      { route: '/file.{ext?}', path: '/file.js', params: { ext: 'js' } },
+      { route: '/a{x?}/b', path: '/a/b', params: {} },
+      { route: '/a{x?}/b', path: '/a1/b', params: { x: '1' } },
+      { route: '/a.{x?}.{y?}', path: '/a..', params: {} },
+      { route: '/a.{x?}.{y?}', path: '/a.b.', params: { x: 'b' } },
+      { route: '/a.{x?}.{y?}', path: '/a.b.c', params: { x: 'b', y: 'c' } },
+      { route: '/files-{*rest?}', path: '/files-a/b', params: { rest: 'a/b' } },
+      { route: '/users{id:int?}', path: '/users', params: {} },
+      { route: '/users{id:int?}', path: '/users7', params: { id: '7' } },
+      { route: '/users/{id?}', path: '/users', params: {} },
+      { route: '/users/{id?}', path: '/users/', params: {} },
+    ])('should match $path with $route', ({ route, path, params }) => {
+      expectSuccess(route, path, params);
+      expectSuccess(route, path, params, { strict: true });
+    });
+
+    it.each([
+      { route: '/users{id?}', path: '/user' },
+      { route: '/users-{id?}', path: '/users' },
+      { route: '/users-{id?}', path: '/users/' },
+      { route: '/file.{ext?}', path: '/file' },
+      { route: '/a{x?}/b', path: '/b' },
+      { route: '/a.{x?}.{y?}', path: '/a' },
+      { route: '/a.{x?}.{y?}', path: '/a.b' },
+      { route: '/users{id:int?}', path: '/user' },
+    ])('should not match $path with $route', ({ route, path }) => {
+      expectFailure(route, path);
+      expectFailure(route, path, { strict: true });
+    });
+
+    it('should keep the text before an absent optional param when matching a prefix', () => {
+      expectSuccess('/users{id?}', '/users/42', {}, { end: false }, '/users');
+      expectFailure('/users{id?}', '/user/42', { end: false });
+    });
+  });
+
+  describe('delimiter length', () => {
+    it.each([
+      { route: 'a::{x}', path: 'a::b', params: { x: 'b' } },
+      { route: 'a::{x}', path: 'a::b::', params: { x: 'b' } },
+      { route: 'a::{x}', path: 'a::b:c', params: { x: 'b:c' } },
+      { route: 'a::{x}::{y?}', path: 'a::b', params: { x: 'b' } },
+      { route: 'a::{x}::{y?}', path: 'a::b::c', params: { x: 'b', y: 'c' } },
+      { route: 'a::{x?}', path: 'a', params: {} },
+      { route: 'a::{x?}', path: 'a::', params: {} },
+      { route: 'a::{*x}', path: 'a::b::c', params: { x: 'b::c' } },
+    ])(
+      'should match $path with $route and a two-character delimiter',
+      ({ route, path, params }) => {
+        expectSuccess(route, path, params, { delimiter: '::' });
+      },
+    );
+
+    it.each([
+      { route: 'a::{x}', path: 'a:b' },
+      { route: 'a::{x}', path: 'a::b::c' },
+      { route: 'a::{x?}', path: 'a:' },
+    ])('should not match $path with $route and a two-character delimiter', ({ route, path }) => {
+      expectFailure(route, path, { delimiter: '::' });
+    });
+
+    it('should not accept a trailing two-character delimiter when trailing is false', () => {
+      expectFailure('a::{x}', 'a::b::', { delimiter: '::', trailing: false });
+    });
+
+    it('should match a route with an empty delimiter as written', () => {
+      expectSuccess('/users', '/users', {}, { delimiter: '' });
+      expectSuccess('/users', '/USERS', {}, { delimiter: '' });
+      expectSuccess('/users{id?}', '/users', {}, { delimiter: '' });
+      expectSuccess('/users{id?}', '/users42', { id: '42' }, { delimiter: '' });
+      expectFailure('/users', '/user', { delimiter: '' });
+      expectFailure('/users', '/Users', { delimiter: '', sensitive: true });
+    });
+  });
+
   describe('end option', () => {
     it.each([
       {
@@ -779,21 +863,15 @@ describe('match', () => {
 
     const edgeCases: EdgeCase[] = [
       {
-        name: 'an optional wildcard after a separator that is not the delimiter, when absent',
+        name: 'an absent optional wildcard after text that is not the delimiter',
         route: '/files-{*rest?}',
-        path: '/files/',
+        path: '/files-',
         params: {},
       },
       {
-        name: 'an optional wildcard after a separator that is not the delimiter, when empty',
-        route: '/files-{*rest?}',
-        path: '/files-',
-        params: { rest: '' },
-      },
-      {
-        name: 'an optional param after a separator that is not the delimiter',
+        name: 'an absent optional param after text that is not the delimiter',
         route: '/search-{term?}',
-        path: '/search/',
+        path: '/search-',
         params: {},
       },
       {
@@ -900,22 +978,22 @@ describe('match', () => {
         params: { x: 'bc', y: 'z' },
       },
       {
-        name: 'a separator that is left out with the optional param after it',
+        name: 'text that is not the delimiter before an absent optional param',
         route: '-{p0?}',
-        path: '',
+        path: '-',
         options: { delimiter: '.' },
         params: {},
       },
       {
-        name: 'a letter that is left out with the optional param after it',
+        name: 'a letter before an absent optional param',
         route: '/a{id?}',
-        path: '/',
+        path: '/a',
         params: {},
       },
       {
-        name: 'an empty delimiter, which makes the last character optional',
+        name: 'a route with an empty delimiter',
         route: '/',
-        path: '',
+        path: '/',
         options: { delimiter: '' },
         params: {},
       },
@@ -962,6 +1040,23 @@ describe('match', () => {
       { name: 'a path shorter than the leading literal', route: '/users/{id}', path: '/' },
       { name: 'an empty path', route: '/users/{id}', path: '' },
       { name: 'a character one bit away from a letter', route: '/a/{id}', path: '/`/1' },
+      { name: 'a path without the text before an optional param', route: '/a{id?}', path: '/' },
+      {
+        name: 'a path without the separator before an optional wildcard',
+        route: '/files-{*rest?}',
+        path: '/files/',
+      },
+      {
+        name: 'a path without the separator before an optional param',
+        route: '/search-{term?}',
+        path: '/search/',
+      },
+      {
+        name: 'an empty path for a route with an empty delimiter',
+        route: '/',
+        path: '',
+        options: { delimiter: '' },
+      },
       {
         name: 'a leading literal in another case when sensitive',
         route: '/users/{id}',
