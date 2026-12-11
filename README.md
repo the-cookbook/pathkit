@@ -96,11 +96,14 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [decimal](#decimal)
   - [int](#int)
   - [uuid](#uuid)
+  - [hex](#hex)
   - [min](#min)
   - [max](#max)
   - [range](#range)
+  - [Number Formats](#number-formats)
   - [minlength](#minlength)
   - [maxlength](#maxlength)
+  - [length](#length)
   - [list](#list)
   - [regex](#regex)
 - [Custom Constraints](#custom-constraints)
@@ -128,7 +131,9 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [Unmatched Optional Params Are Left Out](#unmatched-optional-params-are-left-out)
   - [Params Are Typed From the Route](#params-are-typed-from-the-route)
   - [Constraint Declarations Are Checked When a Route Is Created](#constraint-declarations-are-checked-when-a-route-is-created)
-  - [`int` Rejects Non-Integers When Building Paths](#int-rejects-non-integers-when-building-paths)
+  - [Numeric Params Take Plain Digits Only](#numeric-params-take-plain-digits-only)
+  - [`minlength` and `maxlength` Stay Within One Segment](#minlength-and-maxlength-stay-within-one-segment)
+  - [New `hex` and `length` Constraints](#new-hex-and-length-constraints)
   - [Constraints Are Resolved When a Route Is Created](#constraints-are-resolved-when-a-route-is-created)
 - [Examples](#examples)
 - [Design Goals](#design-goals)
@@ -283,7 +288,7 @@ Constraints, pruning and rejection have no `path-to-regexp` equivalent:
 | Build two params, `prune: all` (default)        | 12.10             | 12.44             |
 | Build two params, `prune: false`                | 13.08             | 15.20             |
 
-Minified and gzipped, all entries together take 7.2 KB as ES modules and 7.4 KB as CommonJS.
+Minified and gzipped, all entries together take 7.6 KB as ES modules and 7.8 KB as CommonJS.
 
 Measured with Node 22.22.2 and 20.19.5 on an Apple M1 Max with 32 GB of memory, macOS 14.5, Vitest 3.2.4. To reproduce:
 
@@ -324,13 +329,14 @@ pnpm bench
 ```txt
 /users/{id:int}
 /users/{id:uuid}
+/orders/{id:hex:length(24)}
 /products/{price:decimal:min(1):max(10)}
 /products/{slug:minlength(3):maxlength(50)}
 /posts/{slug:regex([a-z0-9-]+)}
 /search/{type:list(view|expanded|details)}
 ```
 
-Constraints can validate the parameter type, the numeric value, the value length, or a custom pattern.
+Constraints can validate the parameter type, the numeric value, the value length, or a custom pattern. Numeric constraints take plain digits only, see [Number Formats](#number-formats).
 
 ## Multiple Constraints
 
@@ -365,17 +371,17 @@ The params argument is optional only when every param of the route is optional.
 
 Each param accepts:
 
-| Route param                                                    | Accepted value                                                                   |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `{id}`                                                         | `string \| number \| boolean`                                                    |
-| `{id:int}`, `{price:decimal}`, `{n:min(1)}`, `{n:range(1,9)}`  | `` number \| `${number}` ``                                                      |
-| `{id:uuid}`                                                    | `string`                                                                         |
-| `{page:list(home\|dashboard)}`                                 | `'home' \| 'dashboard'`                                                          |
-| `{slug:regex(...)}`, `{slug:minlength(3)}`, custom constraints | `string \| number \| boolean`                                                    |
-| `{*path}`                                                      | what the param accepts without `*`, or an array of `string \| number \| boolean` |
-| `{name?}`, `{*path?}`                                          | an optional key that also accepts `null` and `undefined`                         |
+| Route param                                                                        | Accepted value                                                                   |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `{id}`                                                                             | `string \| number \| boolean`                                                    |
+| `{id:int}`, `{price:decimal}`, `{n:min(1)}`, `{n:range(1,9)}`                      | `` number \| `${number}` ``                                                      |
+| `{id:uuid}`, `{hash:hex}`                                                          | `string`                                                                         |
+| `{page:list(home\|dashboard)}`                                                     | `'home' \| 'dashboard'`                                                          |
+| `{slug:regex(...)}`, `{slug:minlength(3)}`, `{code:length(6)}`, custom constraints | `string \| number \| boolean`                                                    |
+| `{*path}`                                                                          | what the param accepts without `*`, or an array of `string \| number \| boolean` |
+| `{name?}`, `{*path?}`                                                              | an optional key that also accepts `null` and `undefined`                         |
 
-`max` works like `min`. Chained constraints, such as `{id:int:range(1,100)}`, accept only what every one of them accepts. A `list` value that reads as a number or boolean also accepts that number or boolean: `{n:list(1|2)}` accepts `1`, `2`, `'1'` and `'2'`.
+`max` works like `min`. Chained constraints, such as `{id:int:range(1,100)}`, accept only what every one of them accepts. A `list` value also accepts the number or boolean that prints as it: `{n:list(1|2)}` accepts `1`, `2`, `'1'` and `'2'`, while `{m:list(01|02)}` accepts only `'01'` and `'02'`, since `1` prints as `1`.
 
 A longer route:
 
@@ -403,12 +409,12 @@ const matchUser = match('/users/{id:int}');
 const result = matchUser('/users/42');
 
 if (result.match) {
-  result.params.id; // string
+  result.params.id; // `${number}`
   result.params.nonexistent; // Type error
 }
 ```
 
-Matched values are the text from the path, so `{id:int}` gives a `string`. Optional params are optional keys (`{ term?: string }`), a `list` param gives one of its values, and a wildcard gives a `string`, or a `string[]` with `wildcardFormat: 'array'`:
+Matched values are the text from the path. A numeric param (`int`, `decimal`, `min`, `max`, `range`) gives `` `${number}` ``, which is still a string, and other params give a `string`. Optional params are optional keys (`{ term?: string }`), a `list` param gives one of its values, and a wildcard gives a `string`, or a `string[]` with `wildcardFormat: 'array'`:
 
 ```ts
 const matchFile = match('/files/{*path}', { wildcardFormat: 'array' });
@@ -416,6 +422,17 @@ const file = matchFile('/files/a/b');
 
 if (file.match) {
   file.params.path; // string[]
+}
+```
+
+Since numeric params are typed as numeric text, matched params can build a path again:
+
+```ts
+const route = '/projects/{projectId:int}/issues/{issueId:int}';
+const issue = match(route)('/projects/12/issues/99');
+
+if (issue.match) {
+  compile(route)(issue.params); // '/projects/12/issues/99'
 }
 ```
 
@@ -446,13 +463,14 @@ const createBuilder = <Route extends string>(route: Route) => compile(route as s
 
 ## Runtime Validation
 
-Types check what a value is, and the runtime checks what it holds. Ranges, integers, UUID formats and regular expressions are still validated when a path is built or matched:
+Types check what a value is, and the runtime checks what it holds. Ranges, integers, number formats, UUID and hex formats, lengths and regular expressions are still validated when a path is built or matched:
 
 ```ts
 const toUser = compile('/users/{id:int:range(1,100)}');
 
 toUser({ id: 999 }); // Type-checks, throws: out of range
 toUser({ id: 3.14 }); // Type-checks, throws: not an integer
+toUser({ id: '1e3' }); // Type-checks, throws: not written as plain digits
 ```
 
 | Validation                                                | Types          | Runtime                    |
@@ -463,7 +481,9 @@ toUser({ id: 3.14 }); // Type-checks, throws: not an integer
 | List values                                               | Yes            | Yes                        |
 | Numeric ranges                                            | No             | Yes                        |
 | Integers                                                  | No             | Yes                        |
-| UUID format                                               | No             | Yes                        |
+| Numbers written as plain digits                           | No             | Yes                        |
+| UUID and hex formats                                      | No             | Yes                        |
+| Lengths                                                   | No             | Yes                        |
 | Regular expressions                                       | No             | Yes                        |
 | Constraints from the registry or the `constraints` option | Base type only | Yes                        |
 
@@ -937,7 +957,7 @@ Returns:
 }
 ```
 
-Optional parameters that did not match are left out of `params`, as `JSON.stringify` would leave out an `undefined` value. Their type is an optional key: `{ term?: string }`.
+Optional parameters that did not match are left out of `params`, as `JSON.stringify` would leave out an `undefined` value. Their type is an optional key: `{ term?: string }`. An optional param with constraints that matched empty text, as a wildcard can in strict mode, is left out too, and its constraints are not checked.
 
 Optional parameters next to a previous literal delimiter may be omitted cleanly:
 
@@ -1588,11 +1608,15 @@ Validates that a parameter is a decimal.
 ```txt
 /products/abc
 /products/foo-1
+/products/1e3
+/products/.5
 ```
 
 ### Notes
 
 - Does not accept constraint parameters
+- Uses `-?\d+(?:\.\d+)?` as its match pattern
+- Takes plain digits only, in `compile()` and in strict `match()` as in its pattern. Non-zero numbers closer to 0 than `1e-6`, and numbers from `1e21` on, print in exponent form, so they throw. See [Number Formats](#number-formats)
 
 ---
 
@@ -1625,6 +1649,8 @@ Validates that a parameter is an integer.
 ```txt
 /users/abc
 /users/1.5
+/users/1e3
+/users/0x10
 /users/foo-1
 ```
 
@@ -1633,7 +1659,7 @@ Validates that a parameter is an integer.
 - Does not accept constraint parameters
 - Uses `-?\d+` as its match pattern
 - Runtime validation is also applied during `compile()` and during `match()` when a path candidate matches the generated pattern
-- `compile()` accepts integer numbers below `1e21` and text written as digits with an optional leading minus, the same text `match()` accepts: `42`, `-7` and `'01'` build, while `3.14`, `'1.5'`, `'1e3'` and `true` throw
+- Takes plain digits only, an optional minus followed by digits, in `compile()` and in strict `match()` as in its pattern: `42`, `-7` and `'01'` build, while `3.14`, `'1e3'`, `'0x10'`, `' 42'`, `'+5'`, `1e21` (which prints as `1e+21`) and `true` throw. See [Number Formats](#number-formats)
 
 ---
 
@@ -1679,6 +1705,49 @@ Validates that a parameter value matches the canonical UUID format.
 
 ---
 
+## `hex`
+
+Validates that a parameter value is made of hexadecimal digits, such as a hash, a MongoDB ObjectId or a color.
+
+### Syntax
+
+```txt
+{hash:hex}
+```
+
+### Example
+
+```txt
+/commits/{sha:hex:minlength(7):maxlength(40)}
+/tx/0x{hash:hex}
+```
+
+### Valid
+
+```txt
+/commits/9e86127
+/commits/9E86127ABCDEF
+/tx/0x1a2b
+```
+
+### Invalid
+
+```txt
+/commits/xyz
+/commits/9e861
+/tx/0xzz
+```
+
+### Notes
+
+- Does not accept constraint parameters
+- Uses `[0-9a-fA-F]+` as its match pattern, so both cases match, even with `sensitive: true`
+- The value never includes a `0x` prefix: write the prefix in the route, as in `/tx/0x{hash:hex}`, which gives `hash: '1a2b'` for `/tx/0x1a2b`
+- Takes strings only: `compile()` would print the number `255` as `'255'`, which reads as `0x255`, so numbers throw
+- Takes its length from `length`, `minlength` and `maxlength`: `{id:hex:length(24)}`
+
+---
+
 ## `min`
 
 Validates that a numeric parameter value is greater than or equal to a minimum value.
@@ -1709,6 +1778,7 @@ Validates that a numeric parameter value is greater than or equal to a minimum v
 /products/0
 /products/0.99
 /products/abc
+/products/1e3
 ```
 
 ### Notes
@@ -1717,6 +1787,7 @@ Validates that a numeric parameter value is greater than or equal to a minimum v
 - The argument must be numeric
 - The comparison is inclusive
 - Values are validated numerically
+- Uses `-?\d+(?:\.\d+)?` as its match pattern, and takes plain digits only in `compile()` and in strict `match()`. See [Number Formats](#number-formats)
 - Usually combined with `int` or `decimal` to enforce numeric route matching
 
 ---
@@ -1751,6 +1822,7 @@ Validates that a numeric parameter value is less than or equal to a maximum valu
 /products/10.01
 /products/11
 /products/abc
+/products/1e3
 ```
 
 ### Notes
@@ -1759,6 +1831,7 @@ Validates that a numeric parameter value is less than or equal to a maximum valu
 - The argument must be numeric
 - The comparison is inclusive
 - Values are validated numerically
+- Uses `-?\d+(?:\.\d+)?` as its match pattern, and takes plain digits only in `compile()` and in strict `match()`. See [Number Formats](#number-formats)
 - Usually combined with `int` or `decimal` to enforce numeric route matching
 
 ---
@@ -1792,6 +1865,7 @@ Validates that a numeric parameter is inside an inclusive range.
 ```txt
 /users/0
 /users/101
+/users/-5
 /users/abc
 ```
 
@@ -1800,6 +1874,27 @@ Validates that a numeric parameter is inside an inclusive range.
 - `min` and `max` are required
 - The range is inclusive
 - Values are validated numerically
+- Uses `-?\d+(?:\.\d+)?` as its match pattern, so negative bounds work: `{t:range(-20,40)}` matches `/t/-5`
+- Takes plain digits only in `compile()` and in strict `match()`. See [Number Formats](#number-formats)
+
+---
+
+## Number Formats
+
+`int`, `decimal`, `min`, `max` and `range` take numbers written as plain digits: an optional minus, digits, and for all but `int` an optional dot followed by digits. Their match patterns read only that text, and `compile()` and strict `match()` apply the same rule, so every path `compile()` builds is one `match()` accepts.
+
+JavaScript reads more forms as numbers, such as `'0x10'`, `'1e3'`, `'+5'`, `' 42'`, `'.5'` and `Infinity`. These throw `constraint-violation`:
+
+```txt
+[Constraint] Parameter "id" must be an integer written as plain digits (like 42 or -7), instead got '1e3'
+```
+
+Plain digits are the only form that `Number()`, `parseInt()`, `parseFloat()` and `BigInt()` all read the same way. `parseInt('1e3')` is `1`, `parseFloat('0x10')` is `0`, and `BigInt('1e3')` throws, so accepting other forms would let a route check one number while the app reads another. It also keeps one URL per value.
+
+For values written in other forms, use a constraint that names the format:
+
+- Hex IDs: [`hex`](#hex), with the `0x` prefix written in the route, such as `/tx/0x{hash:hex}`
+- Any other format: a [custom constraint](#custom-constraints) or `regex(...)`, whose pattern `compile()` and `match()` both follow
 
 ---
 
@@ -1840,6 +1935,7 @@ Validates that a parameter value has at least the specified number of characters
 - The argument is required
 - The argument must be a positive integer
 - Validates the parameter value length, not its numeric value
+- Brings no match pattern of its own: the param matches one segment, or the pattern of another constraint, as in `{sha:hex:minlength(7)}`
 - Can be combined with `maxlength` to enforce a bounded length
 
 ---
@@ -1857,7 +1953,7 @@ Validates that a parameter value has no more than the specified number of charac
 ### Example
 
 ```txt
-/products/{slug:maxlength(50)}
+/products/{slug:maxlength(12)}
 ```
 
 ### Valid
@@ -1880,7 +1976,49 @@ Validates that a parameter value has no more than the specified number of charac
 - The argument is required
 - The argument must be a positive integer
 - Validates the parameter value length, not its numeric value
+- Brings no match pattern of its own: the param matches one segment, or the pattern of another constraint, as in `{sha:hex:maxlength(40)}`
 - Can be combined with `minlength` to enforce a bounded length
+
+---
+
+## `length`
+
+Validates that a parameter value has exactly the specified number of characters.
+
+### Syntax
+
+```txt
+{param:length(length)}
+```
+
+### Example
+
+```txt
+/orders/{id:hex:length(24)}
+```
+
+### Valid
+
+```txt
+/orders/507f1f77bcf86cd799439011
+/orders/65A1B2C3D4E5F60718293A4B
+```
+
+### Invalid
+
+```txt
+/orders/507f1f77bcf86cd79943901
+/orders/507f1f77bcf86cd7994390112
+/orders/507f1f77bcf86cd79943901z
+```
+
+### Notes
+
+- The argument is required
+- The argument must be a positive integer
+- Validates the parameter value length, not its numeric value
+- Brings no match pattern of its own: the param matches one segment, or the pattern of another constraint such as `hex`
+- For a length range, use `minlength` and `maxlength`
 
 ---
 
@@ -2358,7 +2496,7 @@ Errors thrown by custom constraints and decoders are passed through unchanged.
 
 `compile()` throws when it creates the builder from an invalid route pattern, an invalid constraint declaration or a constraint that is not registered. The builder throws when required params are missing or provided params do not satisfy constraints.
 
-A required param is missing when its value is `null`, `undefined`, `''` or an array that joins to `''` (such as `[]`).
+A required param is missing when its value is `null`, `undefined`, `''` or an array that joins to `''` (such as `[]`). An optional param with such a value is left out of the path, and its constraints are not checked.
 
 ```txt
 [Compile] Missing required parameter: id
@@ -2417,7 +2555,7 @@ Invalid route patterns and invalid constraint declarations throw.
 
 # Migrating from v1
 
-v2 changes behavior in the places below. Everything else is unchanged, including error messages, error codes and option defaults.
+v2 changes behavior in the places below. Everything else is unchanged, including error codes, option defaults and the error messages not listed here.
 
 ## Unmatched Optional Params Are Left Out
 
@@ -2452,13 +2590,31 @@ Routes typed as `string` keep the v1 types.
 - Invalid constraint params, such as `{id:range(a,b)}`, throw `invalid-constraint`, with the v1 message, even on an optional param that is never given.
 - A constraint that is neither registered nor passed in the `constraints` option throws `unknown-constraint`. `match()` uses the message strict mode already used, in both modes; in v1, a non-strict matcher created this way never matched a path with a value for the param.
 
-## `int` Rejects Non-Integers When Building Paths
+## Numeric Params Take Plain Digits Only
 
-`compile()` now checks that an `int` param is an integer, as `match()` already did through its pattern. Values that v1 built, such as `3.14`, `'1.5'`, `'1e3'` and `true`, throw `constraint-violation`:
+`int`, `min`, `max` and `range` now check, in `compile()` and in strict `match()`, that a value is written as plain digits, as their match patterns already did in a non-strict `match()` (see [Number Formats](#number-formats)). Values that v1 accepted there now throw `constraint-violation`:
+
+- `int`: non-integers such as `3.14` and `'1.5'`, other forms such as `'1e3'`, `'0x10'`, `' 42'` and `'+5'`, numbers from `1e21` on, and `true`
+- `min`, `max` and `range`: other forms such as `'0x10'`, `'1e3'`, `'5.'`, `' 3'` and `Infinity`, non-zero numbers closer to 0 than `1e-6`, numbers from `1e21` on, and booleans
 
 ```txt
-[Constraint] Parameter "id" must be an integer, instead got '3.14'
+[Constraint] Parameter "id" must be an integer written as plain digits (like 42 or -7), instead got '3.14'
+[Constraint] Parameter "n" must be a number written as plain digits (like 42 or -1.5), instead got '0x10'
 ```
+
+`decimal` already rejected these values. For numbers in other forms it now throws the plain-digits message instead of `must be a decimal number`.
+
+`int`, `min`, `max` and `range` also reject an empty value, as `decimal` did. A required param can only get one from a pattern that matches empty text, so `match('/x/{n:regex(\\d*):int}')('/x/')` no longer matches with `n: ''`, and a strict `match('/x/{*n:int}')` throws for `/x/`. Optional params with an empty value are not checked by their constraints.
+
+`range` also matches negative values in a non-strict `match()`: `{t:range(-20,40)}` now matches `/t/-5`, as strict mode and `compile()` already did.
+
+## `minlength` and `maxlength` Stay Within One Segment
+
+In v1, `minlength` and `maxlength` gave `match()` the pattern `.*`, so a non-strict `match()` let the param span slashes unless a constraint before them had a pattern: `match('/u/{name:minlength(3)}')('/u/abc/def')` matched with `name: 'abc/def'`. Such params now match one segment, as they already did in strict mode and as params without constraints do. The `.*` pattern also let a `maxlength` param match an empty value: `match('/u/{name:maxlength(5)}')('/u/')` matched with `name: ''` and no longer matches.
+
+## New `hex` and `length` Constraints
+
+`hex` and `length` are now built in. A constraint you register under one of these names still replaces the built-in one, but its params get the built-in types (`string` for `hex`). Pass it in the `constraints` option instead to keep the base type.
 
 ## Constraints Are Resolved When a Route Is Created
 
