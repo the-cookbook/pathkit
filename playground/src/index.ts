@@ -4,6 +4,8 @@ import {
   createConstraint,
   registerConstraint,
   resetConstraints,
+  type CompileParams,
+  type InferCompileParams,
 } from '@cookbook/pathkit';
 
 const assertThrows = (callback: () => void, expectedMessage: string, message: string): void => {
@@ -69,7 +71,7 @@ assertEqual(
   'match() should reject invalid int route',
 );
 
-const emptyRequiredParams: [string, Parameters<ReturnType<typeof compile>>[0], string][] = [
+const emptyRequiredParams: [string, CompileParams, string][] = [
   ['/u/{id}/edit', { id: '' }, 'id'],
   ['/users/{id}', { id: '' }, 'id'],
   ['/users/{id:int}', { id: '' }, 'id'],
@@ -281,6 +283,120 @@ assertThrows(
   },
   'Parameter "slug" must be a valid slug',
   'custom constraints should reject invalid formatted values in compile()',
+);
+
+// v2: param types come from the route literal.
+const toTypedUser = compile('/users/{id:int}/{tab:list(posts|likes)?}');
+
+assertEqual(toTypedUser({ id: 42 }), '/users/42', 'compile() should infer optional params');
+assertEqual(
+  toTypedUser({ id: '7', tab: 'likes' }),
+  '/users/7/likes',
+  'compile() should accept numeric text and list values',
+);
+
+const typeErrors = (): void => {
+  // @ts-expect-error: unknown param
+  toTypedUser({ userId: 42 });
+  // @ts-expect-error: an int param takes a number
+  toTypedUser({ id: true });
+  // @ts-expect-error: missing required param
+  toTypedUser({});
+  // @ts-expect-error: value outside the list
+  toTypedUser({ id: 1, tab: 'settings' });
+  // @ts-expect-error: malformed route
+  compile('/users/{id');
+};
+
+void typeErrors;
+
+const typedUser = match('/users/{id:int}/{tab:list(posts|likes)?}')('/users/42/posts');
+
+if (typedUser.match) {
+  const id: string = typedUser.params.id;
+  const tab: 'posts' | 'likes' | undefined = typedUser.params.tab;
+
+  assertEqual({ id, tab }, { id: '42', tab: 'posts' }, 'match() should type params from the route');
+
+  // @ts-expect-error: not a param of the route
+  void typedUser.params.nonexistent;
+}
+
+const productParams: InferCompileParams<'/stores/{storeId:int}/{view:list(summary|details)?}'> = {
+  storeId: 3,
+};
+
+assertEqual(
+  compile('/stores/{storeId:int}/{view:list(summary|details)?}')(productParams),
+  '/stores/3',
+  'InferCompileParams should describe the params of a route',
+);
+
+const buildFromGeneric = <Route extends string>(route: Route): string =>
+  compile(route as string)({ id: 1 });
+
+assertEqual(buildFromGeneric('/items/{id}'), '/items/1', 'generic routes should build as strings');
+
+// v2: optional params that did not match are left out.
+const search = match('/search/{term?}')('/search');
+
+assertEqual(
+  search,
+  { match: true, path: '/search', params: {} },
+  'match() should omit unmatched optional params',
+);
+assertEqual(
+  search.match && 'term' in search.params,
+  false,
+  'match() should not set a key for an unmatched optional param',
+);
+
+// v2: constraint declarations are checked when a route is created.
+assertThrows(
+  () => {
+    compile('/users/{id:range(a,b)}');
+  },
+  "[Constraint] Constraint 'range' declared for 'id' expects numeric parameters. Received: 'a', 'b'.",
+  'compile() should reject invalid constraint params when created',
+);
+
+assertThrows(
+  () => {
+    match('/users/{id:unknown}');
+  },
+  "[Match] Constraint 'unknown' declared for 'id' parameter is not registered.",
+  'match() should reject an unknown constraint when created',
+);
+
+// v2: a route keeps the constraints it was created with.
+const strictSlug = createConstraint({
+  parse: () => {
+    throw new Error('replaced');
+  },
+  verify: () => undefined,
+  toRegExp: () => '.+',
+});
+
+registerConstraint('slug', strictSlug);
+
+assertEqual(
+  matchPost('/posts/hello-world').match,
+  true,
+  'routes created earlier should keep their constraints',
+);
+assertEqual(
+  match('/posts/{slug:slug}')('/posts/hello-world').match,
+  false,
+  'routes created later should use the replaced constraint',
+);
+
+// v2: int rejects non-integers when building paths.
+assertThrows(
+  () => {
+    compile<string>('/users/{id:int}')({ id: 3.14 });
+  },
+  `[Constraint] Parameter "id" must be an integer, instead got '3.14'`,
+  'compile() should reject a non-integer for an int param',
 );
 
 resetConstraints();
