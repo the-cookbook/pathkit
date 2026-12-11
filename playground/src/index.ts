@@ -4,6 +4,7 @@ import {
   createConstraint,
   registerConstraint,
   resetConstraints,
+  PathKitError,
   type CompileParams,
   type InferCompileParams,
 } from '@cookbook/pathkit';
@@ -534,6 +535,17 @@ assertThrows(
   'Invalid regular expression: /^/a/(?<x>?:abc)/?$/i: Nothing to repeat',
   'match() should reject a constraint pattern that starts with ?',
 );
+
+// v2: errors are named PathKitError.
+try {
+  match('/users/{id:unknown}');
+} catch (error) {
+  assertEqual(
+    error instanceof PathKitError && [error.name, String(error).split(':')[0]],
+    ['PathKitError', 'PathKitError'],
+    'PathKitError should be named PathKitError',
+  );
+}
 
 const listTypeErrors = (): void => {
   // @ts-expect-error: 1 prints as '1', which is not a listed value
