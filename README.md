@@ -128,6 +128,7 @@ A lightweight route compiler, matcher, tokenizer, and validation toolkit for Jav
   - [Unmatched Optional Params Are Left Out](#unmatched-optional-params-are-left-out)
   - [Params Are Typed From the Route](#params-are-typed-from-the-route)
   - [Constraint Declarations Are Checked When a Route Is Created](#constraint-declarations-are-checked-when-a-route-is-created)
+  - [`int` Rejects Non-Integers When Building Paths](#int-rejects-non-integers-when-building-paths)
   - [Constraints Are Resolved When a Route Is Created](#constraints-are-resolved-when-a-route-is-created)
 - [Examples](#examples)
 - [Design Goals](#design-goals)
@@ -282,7 +283,7 @@ Constraints, pruning and rejection have no `path-to-regexp` equivalent:
 | Build two params, `prune: all` (default)        | 12.10             | 12.44             |
 | Build two params, `prune: false`                | 13.08             | 15.20             |
 
-Minified and gzipped, all entries together take 7.1 KB as ES modules and 7.2 KB as CommonJS.
+Minified and gzipped, all entries together take 7.2 KB as ES modules and 7.4 KB as CommonJS.
 
 Measured with Node 22.22.2 and 20.19.5 on an Apple M1 Max with 32 GB of memory, macOS 14.5, Vitest 3.2.4. To reproduce:
 
@@ -445,12 +446,13 @@ const createBuilder = <Route extends string>(route: Route) => compile(route as s
 
 ## Runtime Validation
 
-Types check what a value is, and the runtime checks what it holds. Ranges, UUID formats and regular expressions are still validated when a path is built or matched:
+Types check what a value is, and the runtime checks what it holds. Ranges, integers, UUID formats and regular expressions are still validated when a path is built or matched:
 
 ```ts
 const toUser = compile('/users/{id:int:range(1,100)}');
 
 toUser({ id: 999 }); // Type-checks, throws: out of range
+toUser({ id: 3.14 }); // Type-checks, throws: not an integer
 ```
 
 | Validation                                                | Types          | Runtime                    |
@@ -460,7 +462,7 @@ toUser({ id: 999 }); // Type-checks, throws: out of range
 | Base types (number, string)                               | Yes            | Yes                        |
 | List values                                               | Yes            | Yes                        |
 | Numeric ranges                                            | No             | Yes                        |
-| Integers                                                  | No             | `match()` only             |
+| Integers                                                  | No             | Yes                        |
 | UUID format                                               | No             | Yes                        |
 | Regular expressions                                       | No             | Yes                        |
 | Constraints from the registry or the `constraints` option | Base type only | Yes                        |
@@ -1629,8 +1631,9 @@ Validates that a parameter is an integer.
 ### Notes
 
 - Does not accept constraint parameters
-- Uses `\d+` as its match pattern
+- Uses `-?\d+` as its match pattern
 - Runtime validation is also applied during `compile()` and during `match()` when a path candidate matches the generated pattern
+- `compile()` accepts integer numbers below `1e21` and text written as digits with an optional leading minus, the same text `match()` accepts: `42`, `-7` and `'01'` build, while `3.14`, `'1.5'`, `'1e3'` and `true` throw
 
 ---
 
@@ -2448,6 +2451,14 @@ Routes typed as `string` keep the v1 types.
 
 - Invalid constraint params, such as `{id:range(a,b)}`, throw `invalid-constraint`, with the v1 message, even on an optional param that is never given.
 - A constraint that is neither registered nor passed in the `constraints` option throws `unknown-constraint`. `match()` uses the message strict mode already used, in both modes; in v1, a non-strict matcher created this way never matched a path with a value for the param.
+
+## `int` Rejects Non-Integers When Building Paths
+
+`compile()` now checks that an `int` param is an integer, as `match()` already did through its pattern. Values that v1 built, such as `3.14`, `'1.5'`, `'1e3'` and `true`, throw `constraint-violation`:
+
+```txt
+[Constraint] Parameter "id" must be an integer, instead got '3.14'
+```
 
 ## Constraints Are Resolved When a Route Is Created
 

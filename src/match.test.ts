@@ -1105,6 +1105,13 @@ describe('match', () => {
     });
   });
 
+  it.each(['1.5', '1e3'])('should reject the non-integer %s in strict mode', (id) => {
+    expect(() => match('/users/{id:int}', { strict: true })(`/users/${id}`)).toThrow(
+      `Parameter "id" must be an integer, instead got '${id}'`,
+    );
+    expect(match('/users/{id:int}')(`/users/${id}`)).toEqual({ match: false, params: null });
+  });
+
   describe('constraint lookup', () => {
     it('should keep the constraint resolved when the matcher was created', () => {
       const matcher = match('/users/{id:int}');

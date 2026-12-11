@@ -189,6 +189,36 @@ describe('compile()', () => {
     });
   });
 
+  describe('int constraint', () => {
+    it.each([3.14, '1.5', '1e3', ' 42'])('should reject the non-integer %j', (id) => {
+      expect(() => compile<string>('/users/{id:int}')({ id })).toThrow(
+        `Parameter "id" must be an integer, instead got '${String(id)}'`,
+      );
+    });
+
+    it('should build only paths that match() accepts', () => {
+      const values = [42, -7, 0, -0, 3.14, 1e21, '01', '-0', '1.5', '1e3', ' 42', '+5', 'abc'];
+      const toUser = compile<string>('/users/{id:int}');
+      const matchUser = match('/users/{id:int}');
+
+      for (const id of values) {
+        let path: string;
+
+        try {
+          path = toUser({ id });
+        } catch {
+          continue;
+        }
+
+        expect(matchUser(path), String(id)).toEqual({
+          match: true,
+          path,
+          params: { id: String(id) },
+        });
+      }
+    });
+  });
+
   describe('constraint lookup', () => {
     it('should keep the constraint resolved when the builder was created', () => {
       const toPath = compile('/users/{id:int}');
