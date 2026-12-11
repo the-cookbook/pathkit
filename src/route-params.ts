@@ -278,7 +278,7 @@ type ScopedNames<Options> = Options extends { constraints?: infer Constraints }
   : never;
 
 interface ScopedConstraints<Scoped extends string> {
-  constraints?: Readonly<Record<Scoped, ConstraintValidation>>;
+  constraints?: Readonly<Record<Scoped, ConstraintValidation>> | undefined;
 }
 
 type MatchParams<Route extends string, Format, Scoped extends string> = string extends Route

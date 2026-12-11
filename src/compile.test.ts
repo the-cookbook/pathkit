@@ -574,6 +574,16 @@ describe('compile()', () => {
     expect(mockedCompile('/ignored')()).toEqual('/articles');
   });
 
+  describe('options given as undefined', () => {
+    it('should keep the defaults', () => {
+      const options = { delimiter: undefined, prune: undefined, encode: undefined };
+
+      expect(compile('/a/{x?}/', options)()).toBe('/a');
+      expect(compile('/a/{x}', options)({ x: 'b c' })).toBe('/a/b c');
+      expect(compile('/a/{*x}', options)({ x: ['b', 'c'] })).toBe('/a/b/c');
+    });
+  });
+
   describe('options.prune', () => {
     it('should prune all duplicated and trailing delimiters', () => {
       expect(compile('/{lang?}/foo/{section?}/', { prune: 'all' })()).toEqual('/foo');

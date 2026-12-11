@@ -23,16 +23,16 @@ type WildcardFormat = 'string' | 'array';
 type DecodeParam = (value: string) => string;
 
 interface MatchOptions {
-  delimiter?: string;
-  trailing?: boolean;
-  strict?: boolean;
-  sensitive?: boolean;
-  end?: boolean;
-  wildcardFormat?: WildcardFormat;
-  decode?: boolean | DecodeParam;
+  delimiter?: string | undefined;
+  trailing?: boolean | undefined;
+  strict?: boolean | undefined;
+  sensitive?: boolean | undefined;
+  end?: boolean | undefined;
+  wildcardFormat?: WildcardFormat | undefined;
+  decode?: boolean | DecodeParam | undefined;
 }
 
-type ResolvedMatchOptions = Required<MatchOptions>;
+type ResolvedMatchOptions = { [Key in keyof MatchOptions]-?: NonNullable<MatchOptions[Key]> };
 
 interface CompiledParam {
   name: string;
@@ -86,22 +86,26 @@ type MatchMethod = <
   Scoped extends string = never,
 >(
   route: ValidRoute<Route>,
-  options?: MatchOptions & { wildcardFormat?: Format } & ScopedConstraints<Scoped>,
+  options?: MatchOptions & { wildcardFormat?: Format | undefined } & ScopedConstraints<Scoped>,
 ) => (path: string) => MatchResult<MatchParams<Route, Format, Scoped>>;
 
-const defaultOptions: ResolvedMatchOptions = {
-  delimiter: '/',
-  trailing: true,
-  sensitive: false,
-  strict: false,
-  end: true,
-  wildcardFormat: 'string',
-  decode: false,
-};
-
-const resolveOptions = (options: MatchOptions): ResolvedMatchOptions => ({
-  ...defaultOptions,
-  ...options,
+// Defaults also replace options given as `undefined`, which the option types allow.
+const resolveOptions = ({
+  delimiter = '/',
+  trailing = true,
+  sensitive = false,
+  strict = false,
+  end = true,
+  wildcardFormat = 'string',
+  decode = false,
+}: MatchOptions): ResolvedMatchOptions => ({
+  delimiter,
+  trailing,
+  sensitive,
+  strict,
+  end,
+  wildcardFormat,
+  decode,
 });
 
 const decodeMatchedValue = (value: string, decode: ResolvedMatchOptions['decode']): string => {

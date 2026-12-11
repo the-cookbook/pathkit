@@ -95,6 +95,25 @@ describe('match', () => {
     });
   });
 
+  describe('options given as undefined', () => {
+    it('should keep the defaults', () => {
+      const options = {
+        delimiter: undefined,
+        trailing: undefined,
+        sensitive: undefined,
+        strict: undefined,
+        end: undefined,
+        wildcardFormat: undefined,
+        decode: undefined,
+      };
+
+      expectSuccess('/a/{x}', '/A/b%20c/', { x: 'b%20c' }, options);
+      expectSuccess('/a/{*x}', '/a/b/c', { x: 'b/c' }, options);
+      expectFailure('/a/{x}', '/a/b/c', options);
+      expect(match('/a/{x:int}', options)('/a/b')).toEqual({ match: false, params: null });
+    });
+  });
+
   describe('optional params after text', () => {
     it.each([
       { route: '/users{id?}', path: '/users', params: {} },

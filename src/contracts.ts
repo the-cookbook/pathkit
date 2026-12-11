@@ -62,7 +62,7 @@ type MatchedParam = Record<string, string | string[] | null | undefined>;
 type ConstraintMap = Readonly<Record<string, ConstraintValidation>>;
 
 interface ConstraintOptions {
-  constraints?: ConstraintMap;
+  constraints?: ConstraintMap | undefined;
 }
 
 export type {

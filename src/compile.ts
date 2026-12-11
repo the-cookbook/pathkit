@@ -13,14 +13,14 @@ import type { ConstraintOptions, TypeOrArray } from './contracts';
 import type { BuildPath, ScopedConstraints, ValidRoute } from './route-params';
 
 interface CompileOptions {
-  delimiter?: string;
-  prune?: 'all' | 'trailing' | 'duplication' | false;
+  delimiter?: string | undefined;
+  prune?: 'all' | 'trailing' | 'duplication' | false | undefined;
 }
 
 type EncodeParam = (value: string) => string;
 
 interface EncodeOptions {
-  encode?: boolean | EncodeParam;
+  encode?: boolean | EncodeParam | undefined;
 }
 
 type CompileParamValue = TypeOrArray<string | number | boolean>;
@@ -31,12 +31,6 @@ type CompileMethod = <Route extends string, Scoped extends string = never>(
   route: ValidRoute<Route>,
   options?: CompileOptions & EncodeOptions & ScopedConstraints<Scoped>,
 ) => BuildPath<Route, Scoped>;
-
-const defaultOptions: Required<CompileOptions & EncodeOptions> = {
-  delimiter: '/',
-  prune: 'all',
-  encode: false,
-};
 
 const buildPruneRegex = (delimiter: string, duplication: boolean, trailing: boolean): RegExp => {
   const escapedDelimiter = escapeRegex(delimiter);
@@ -115,7 +109,8 @@ const compile = ((
   route: string,
   options: CompileOptions & EncodeOptions & ConstraintOptions = {},
 ): ((params?: CompileParams) => string) => {
-  const { delimiter, prune, encode, constraints } = { ...defaultOptions, ...options };
+  // Defaults also replace options given as `undefined`, which the option types allow.
+  const { delimiter = '/', prune = 'all', encode = false, constraints } = options;
   const segments = tokenize(route);
   const prunePath = createPruner(delimiter, prune);
   const hasDoubled = createDoubledTest(delimiter);
