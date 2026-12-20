@@ -95,6 +95,158 @@ describe('match', () => {
     });
   });
 
+  describe('several params in one segment', () => {
+    it.each([
+      ['/{a}-{b}', '/x-y-z', { a: 'x-y', b: 'z' }],
+      ['/{a}-{b}-{c}', '/w-x-y-z', { a: 'w-x', b: 'y', c: 'z' }],
+      ['/{a}-{b}-{c}.{d}', '/x-y-z-w.v', { a: 'x-y', b: 'z', c: 'w', d: 'v' }],
+      ['/{slug}-{id}', '/my-cool-post-42', { slug: 'my-cool-post', id: '42' }],
+      ['/{a}{b}', '/xyz', { a: 'xy', b: 'z' }],
+      ['/{a}{b}-{c}', '/xy-z', { a: 'x', b: 'y', c: 'z' }],
+      ['/{a}-{b?}', '/x-y-', { a: 'x-y' }],
+      ['/{a}-{b?}', '/x-y-z', { a: 'x-y', b: 'z' }],
+      ['/{a}-{b?}-{c}', '/x--y', { a: 'x', c: 'y' }],
+      ['/v{a?}-{b}', '/v-y', { b: 'y' }],
+      ['/v{a}-{b}', '/vv-v-v', { a: 'v-v', b: 'v' }],
+      ['/{a}-{b}.json', '/x-y-z.json', { a: 'x-y', b: 'z' }],
+      ['/{a}-{b}.json', '/X-Y.JSON', { a: 'X', b: 'Y' }],
+      ['/{a}-{b}.json', '/x-y.json.json', { a: 'x', b: 'y.json' }],
+      ['/{a}-{b}.x/y', '/p-q-r.x/y', { a: 'p-q', b: 'r' }],
+      ['/{a}-{b}/{c?}', '/x-y-z', { a: 'x-y', b: 'z' }],
+      ['/{a}-{b}/{c?}', '/x-y/z', { a: 'x', b: 'y', c: 'z' }],
+      ['{a}-{b}', 'x-y-z', { a: 'x-y', b: 'z' }],
+      ['/{a}--{b}', '/x---y', { a: 'x-', b: 'y' }],
+      ['/{a}-x{b}', '/p-xq-xr', { a: 'p-xq', b: 'r' }],
+      ['/{a?}-{b}', '/x-y-z', { a: 'x-y', b: 'z' }],
+      ['/{a}-{b}/{c:regex([0-9]+)}', '/x-y-z/12', { a: 'x-y', b: 'z', c: '12' }],
+      ['/{a:minlength(2)}-{b}', '/x-yy-z', { a: 'x-yy', b: 'z' }],
+      ['/{a}{b}', '/x\ny', { a: 'x\n', b: 'y' }],
+      ['/{*a}.{ext}', '/x/y.tar.gz', { a: 'x/y.tar', ext: 'gz' }],
+      ['/{*a}-{b}-{c}', '/p/q-r-s-t', { a: 'p/q-r', b: 's', c: 't' }],
+      ['/{*a}{b}', '/xyz', { a: 'xy', b: 'z' }],
+      ['/{*a}{b}', '/xy\nz', { a: 'xy', b: '\nz' }],
+      ['/{*a}-{b}', '/x-\n-y', { a: 'x', b: '\n-y' }],
+    ])('should split %s on %s as before', (pattern, path, params) => {
+      expectSuccess(pattern, path, params);
+    });
+
+    it('should split as before with other delimiters', () => {
+      expectSuccess('::{a}-{b}', '::p-q-r', { a: 'p-q', b: 'r' }, { delimiter: '::' });
+      expectSuccess('::{a}:{b}', '::p::q', { a: 'p', b: ':q' }, { delimiter: '::' });
+      expectSuccess('x{a}-{b}', 'xp-q-r', { a: 'p-q', b: 'r' }, { delimiter: 'x' });
+      expectFailure('::{a}-{b}', '::p-q::r', { delimiter: '::' });
+      expectFailure('x{a}-{b}', 'xp-Xq', { delimiter: 'x' });
+    });
+
+    it.each([
+      ['/{a}-{b}-{c}', '/a-b'],
+      ['/{a}-{b}-{c}', '/a--'],
+      ['/{a?}-{b}', '/-y'],
+      ['/{a:minlength(2)}-{b}', '/x-y'],
+      ['/{*a}.{ext}', '/x/y.'],
+    ])('should not match %s on %s', (pattern, path) => {
+      expectFailure(pattern, path);
+    });
+
+    it('should apply the options as before', () => {
+      expectSuccess('/{a}-{b}', '/x-y/', { a: 'x', b: 'y' });
+      expectFailure('/{a}-{b}', '/x-y/', { trailing: false });
+      expectSuccess('/{a}-{b}', '/x-y/z', { a: 'x', b: 'y' }, { end: false }, '/x-y');
+      expectFailure('/{a}-{b}.json', '/x-y.JSON', { sensitive: true });
+      expectSuccess(
+        'events.{a}-{b}.{c}',
+        'events.x-y-z.w',
+        { a: 'x-y', b: 'z', c: 'w' },
+        { delimiter: '.' },
+      );
+      expectSuccess('/{a}-{b}', '/x%20y-z', { a: 'x y', b: 'z' }, { decode: true });
+      expectSuccess('/{a:int}-{b:int}', '/1-2', { a: '1', b: '2' }, { strict: true });
+    });
+
+    it.each([
+      ['/{a}-{b}-{c}', `/a${'-a'.repeat(1000)}/a`],
+      ['/{a}-{b}-{c}.json', `/${'-'.repeat(2000)}/`],
+      ['/v{a}{b}{c}', `/v${'a'.repeat(2000)}/a`],
+      ['/{a}-{b?}-{c}/{d?}', `/a${'-a'.repeat(1000)}/a/a`],
+      ['/{*a}.{ext}', `/${'.'.repeat(20000)}/a`],
+      ['/{*a}-{b}-{c}', `/a${'-a'.repeat(1000)}/a`],
+      ['/{*a}-{b}', `/${'-a'.repeat(10000)}\n/x/y`],
+      ['::{a}-{b}-{c}', `::${'-a'.repeat(1000)}::a::a`, { delimiter: '::' }],
+    ])(
+      'should reject a crafted path for %s in linear time',
+      (pattern, path, options?: MatchOptions) => {
+        const resolve = match(pattern, options);
+        const start = performance.now();
+
+        expect(resolve(path)).toEqual({ match: false, params: null });
+        expect(performance.now() - start).toBeLessThan(100);
+      },
+    );
+
+    it('should match a crafted path in linear time', () => {
+      const path = `/p-q-r.s${'-'.repeat(2000)}`;
+      const start = performance.now();
+
+      expectSuccess('/{a}-{b}-{c}.{d}', path, {
+        a: 'p',
+        b: 'q',
+        c: 'r',
+        d: `s${'-'.repeat(2000)}`,
+      });
+      expect(performance.now() - start).toBeLessThan(100);
+    });
+
+    it.each([
+      ['/{a}-{b}', /^\/([^/]+)-([^/]+)\/?$/i],
+      ['/{a}-{b}-{c}', /^\/([^/]+)-([^/]+)-([^/]+)\/?$/i],
+      ['/{a}-{b}-{c}.{d}', /^\/([^/]+)-([^/]+)-([^/]+)\.([^/]+)\/?$/i],
+      ['/{a}-{b?}-{c}', /^\/([^/]+)-([^/]+)?-([^/]+)\/?$/i],
+      ['/v{a}{b}.json', /^\/v([^/]+)([^/]+)\.json\/?$/i],
+      ['/{a}-x{b}/{c?}', /^\/([^/]+)-x([^/]+)(?:\/([^/]+))?\/?$/i],
+      ['/{a}xx{b}{c}', /^\/([^/]+)xx([^/]+)([^/]+)\/?$/i],
+      ['/{a}.v.{b}', /^\/([^/]+)\.v\.([^/]+)\/?$/i],
+      ['/{a}--{b}', /^\/([^/]+)--([^/]+)\/?$/i],
+      ['/{*a}-{b}', /^\/(.*)-([^/]+)\/?$/i],
+      ['/{*a}.{b}{c}', /^\/(.*)\.([^/]+)([^/]+)\/?$/i],
+      [
+        '::{a}:{b}-{c}',
+        /^::((?:(?!::)[^])+):((?:(?!::)[^])+)-((?:(?!::)[^])+)(?:::)?$/i,
+        { delimiter: '::' },
+      ],
+    ])(
+      'should match %s like the backtracking regex',
+      (pattern, reference, options?: MatchOptions) => {
+        const names = ['a', 'b', 'c', 'd'];
+        const parts = ['/', '-', '.', 'x', 'X', 'v', 'a', '--', '.json', ':', '::', '\n'];
+        const resolve = match(pattern, options);
+        const start = pattern.slice(0, pattern.indexOf('{'));
+        let seed = 7;
+
+        for (let i = 0; i < 3000; i++) {
+          let path = start;
+
+          for (let j = (i % 9) + 1; j > 0; j--) {
+            seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+            path += parts[(seed >>> 16) % parts.length]!;
+          }
+
+          const result = reference.exec(path);
+          const params: Record<string, string> = {};
+
+          for (let k = 1; result && k < result.length; k++) {
+            if (result[k] !== undefined) {
+              params[names[k - 1]!] = result[k]!;
+            }
+          }
+
+          expect(resolve(path)).toEqual(
+            result ? { match: true, path: result[0], params } : { match: false, params: null },
+          );
+        }
+      },
+    );
+  });
+
   describe('options given as undefined', () => {
     it('should keep the defaults', () => {
       const options = {

@@ -39,6 +39,7 @@ interface CompiledParam {
   index: number;
   source: string;
   formatted: boolean;
+  plain: boolean;
   segment: PreparedSegment;
 }
 
@@ -265,20 +266,73 @@ const isIndexSafe = (name: string, constraintPattern: string | undefined): boole
       constraintPattern.endsWith('\\')
     ));
 
+const lineTerminators = '\\n\\r\\u2028\\u2029';
+const lineTerminator = new RegExp(`[${lineTerminators}]`);
+
+const anyBut = (excluded: string, delimiter: string, escapedDelimiter: string): string =>
+  delimiter.length > 1
+    ? `(?:(?!${escapedDelimiter})[^${excluded}])`
+    : `[^${escapedDelimiter}${excluded}]`;
+
+const getFollowingPattern = (
+  text: string,
+  escapedText: string,
+  wildcard: boolean,
+  delimiter: string,
+  escapedDelimiter: string,
+): string => {
+  const char = anyBut('', delimiter, escapedDelimiter);
+  const last = wildcard ? `(?:(?=[${lineTerminators}])${char}+|${char})` : char;
+
+  if (text === '') {
+    return last;
+  }
+
+  const end = text.length === 1 ? escapedText : escapeRegex(text.slice(-1));
+  const free = anyBut(`${wildcard ? lineTerminators : ''}${end}`, delimiter, escapedDelimiter);
+  const notEnding = text.length === 1 ? '' : `(?:${end}(?<!${escapedText})${free}*)*`;
+
+  return `${free}*${notEnding}${last}`;
+};
+
+const sharesCharacter = (text: string, delimiter: string): boolean => {
+  for (let i = 0; i < delimiter.length; i++) {
+    if (text.includes(delimiter[i]!)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const canTake = (wildcard: boolean, text: string, options: ResolvedMatchOptions): boolean =>
+  !sharesCharacter(text, options.delimiter) &&
+  (options.sensitive || !sharesCharacter(text.toUpperCase(), options.delimiter.toUpperCase())) &&
+  !(wildcard && lineTerminator.test(text));
+
 const buildRouteSource = (
   segments: readonly RouteSegment[],
   params: readonly CompiledParam[],
   options: ResolvedMatchOptions,
+  escapedDelimiter: string,
   capture: Capture,
 ): string => {
+  const { delimiter } = options;
   const regexParts: string[] = [];
   let position = 0;
+  let previous: ParameterSegment | undefined;
+  let text = '';
+  let escapedText = '';
 
   for (let index = 0; index < segments.length; index++) {
     const segment = segments[index]!;
 
     if (isParameterToken(segment)) {
-      const { source } = params[position]!;
+      const param = params[position]!;
+      const source =
+        previous && param.plain && !segment.wildcard && canTake(previous.wildcard, text, options)
+          ? getFollowingPattern(text, escapedText, previous.wildcard, delimiter, escapedDelimiter)
+          : param.source;
       let group = segment.optional ? `(?:${source})` : source;
 
       if (capture === 'named') {
@@ -287,10 +341,15 @@ const buildRouteSource = (
         group = `(${source})`;
       }
 
+      const popped = segment.optional && endsWithDelimiter(segments[index - 1], delimiter);
+
       position += 1;
+      previous = param.plain && !popped ? segment : undefined;
+      text = '';
+      escapedText = '';
       regexParts.push(
         segment.optional
-          ? buildOptionalParamPattern(group, index, segments, regexParts, options.delimiter)
+          ? buildOptionalParamPattern(group, index, segments, regexParts, delimiter)
           : group,
       );
 
@@ -298,7 +357,11 @@ const buildRouteSource = (
     }
 
     if (isLiteralToken(segment) && segment.value) {
-      regexParts.push(escapeRegex(segment.value));
+      const escaped = escapeRegex(segment.value);
+
+      regexParts.push(escaped);
+      text += segment.value;
+      escapedText += escaped;
     }
   }
 
@@ -312,7 +375,7 @@ const buildPattern = (
   escapedDelimiter: string,
   capture: Capture,
 ): RegExp => {
-  const routeSource = buildRouteSource(segments, params, options, capture);
+  const routeSource = buildRouteSource(segments, params, options, escapedDelimiter, capture);
   const regexEnding = getRegexEnding(routeSource, escapedDelimiter, options);
 
   return new RegExp(`^${routeSource}${regexEnding}`, options.sensitive ? '' : 'i');
@@ -356,6 +419,7 @@ const compileRoute = (
       source:
         constraintPattern ?? getDefaultParamPattern(segment, options.delimiter, escapedDelimiter),
       formatted: formattedParam,
+      plain: constraintPattern === undefined,
       segment: prepared,
     });
   }
@@ -625,7 +689,14 @@ const match = ((route: string, options: MatchOptions & ConstraintOptions = {}) =
       const tail = steps.at(-1);
       const buildPrefixSource =
         tail?.wildcard && !tail.optional
-          ? () => buildRouteSource(segments.slice(0, -1), compiledParams, resolvedOptions, 'none')
+          ? () =>
+              buildRouteSource(
+                segments.slice(0, -1),
+                compiledParams,
+                resolvedOptions,
+                escapedDelimiter,
+                'none',
+              )
           : undefined;
 
       return matchByTest(pattern, steps, delimiter, probe, buildPrefixSource);
