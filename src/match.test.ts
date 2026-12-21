@@ -182,12 +182,67 @@ describe('match', () => {
       ['/{a?}-{b}/{id:hex}', '-q-r/ff', { b: 'q-r', id: 'ff' }],
       ['/{a?}-{b}/{c:regex(\\k<b>)}', '/p-k<b>/k<b>', { a: 'p', b: 'k<b>', c: 'k<b>' }],
       ['/{a?}-{b}/{c:regex(\\k<b>)}', '-k<b>/k<b>', { b: 'k<b>', c: 'k<b>' }],
+      ['/{*a}-{*b}', '/x-y-z', { a: 'x-y', b: 'z' }],
+      ['/{*a}-{*b}', '/x-y-', { a: 'x-y', b: '' }],
+      ['/{a}-{*b}', '/x-y-z/w', { a: 'x-y', b: 'z/w' }],
+      ['/{a}-{*b}', '/x-y/z-w', { a: 'x', b: 'y/z-w' }],
+      ['/{a}-{*b}', '/x-', { a: 'x', b: '' }],
+      ['/{a}:-{*b}--{*c}', '/x:-:--y', { a: 'x', b: ':', c: 'y' }],
+      ['/{a}xX{*b}', '/pxxqXXr', { a: 'pxxq', b: 'r' }],
+      ['/{a}xX{*b}', '/pxXq/xxr', { a: 'p', b: 'q/xxr' }],
+      ['/{a}{*b}', '/xy/z', { a: 'xy', b: '/z' }],
+      ['/{*a}{*b}', '/x/y', { a: 'x/y', b: '' }],
+      ['/{*a}/{*b}', '/x/y/z', { a: 'x/y', b: 'z' }],
+      ['/{*a}/x/{*b}', '/p/x/q/x/r', { a: 'p/x/q', b: 'r' }],
+      ['/{*a}/{*b?}', '/x/y', { a: 'x/y' }],
+      ['/{a}-{*b?}', '/x-y-z/w', { a: 'x-y', b: 'z/w' }],
+      ['/{a}-{*b}-{c}', '/w-x-y/z-v', { a: 'w-x', b: 'y/z', c: 'v' }],
+      ['/{a}/{b?}-{c}', '/x-y-z', { a: 'x-y', c: 'z' }],
+      ['/{a}/{b?}-{c}', '/x/y-z-w', { a: 'x', b: 'y-z', c: 'w' }],
+      ['/{a}/{b?}/{c?}-{d}', '/x-y-z', { a: 'x-y', d: 'z' }],
+      ['/{a}/{b?}/{c?}-{d}', '/x/y-z-w', { a: 'x', b: 'y-z', d: 'w' }],
+      ['/{a}x/{b?}-{c}', '/px-q-r', { a: 'p', c: 'q-r' }],
+      ['/{a}x/{b?}-{c}', '/px/q-r-s', { a: 'p', b: 'q-r', c: 's' }],
+      ['/{a}/{b:int?}-{c}', '/p/1-q-r', { a: 'p', b: '1', c: 'q-r' }],
+      ['/{a}/{b:int?}-{c}', '/p-1-q', { a: 'p-1', c: 'q' }],
+      ['/{a}/{*b?}-{c}', '/p/q/r-s-t', { a: 'p', b: 'q/r-s', c: 't' }],
+      ['/{a}/{*b?}-{c}', '/p-q-r', { a: 'p-q', c: 'r' }],
+      ['/{a}/{b?}-{*c}', '/p-q-r/s', { a: 'p-q', c: 'r/s' }],
+      ['/{a}/{b?}-{*c}', '/p/q-r-s', { a: 'p', b: 'q-r', c: 's' }],
+      ['/{a}/{*b?}/{c?}-{d}', '/aa/-\n-a', { a: 'aa', b: '', d: '\n-a' }],
+      ['/{a}/{b:int?}/{c?}-{d}', '/aa/1--a', { a: 'aa', b: '1', d: '-a' }],
     ])('should split %s on %s as before', (pattern, path, params) => {
       expectSuccess(pattern, path, params);
     });
 
     it('should still reject a constraint group named after a param', () => {
       expect(() => match('/{a?}-{b}/{c:regex((?<b>x))}')).toThrow('Duplicate capture group name');
+    });
+
+    it('should keep the split after a constraint pattern that closes its own group', () => {
+      const escape = createConstraint({
+        parse: () => undefined,
+        verify: () => undefined,
+        toRegExp: () => 'a)|(?:b',
+      });
+
+      expect(
+        match('/{a}/{b:escape?}]{c}/{d?}.min.', { constraints: { escape } })('/b../a]-a.min.'),
+      ).toStrictEqual({
+        match: true,
+        path: '/b../a]-a.min.',
+        params: { a: 'b..', b: 'a', c: '-a' },
+      });
+    });
+
+    it('should split as before around a delimiter of several characters', () => {
+      expectSuccess(
+        '::{a}X{*b}::{z}',
+        ':::X1x:::q',
+        { a: ':X1', b: ':', z: 'q' },
+        { delimiter: '::' },
+      );
+      expectSuccess('::{a}-{*b}', '::p-q-r::s', { a: 'p-q', b: 'r::s' }, { delimiter: '::' });
     });
 
     it('should keep the split after a constraint pattern that opens a class', () => {
@@ -295,6 +350,9 @@ describe('match', () => {
       ['/{a:minlength(2)}-{b}', '/x-y'],
       ['/{*a}.{ext}', '/x/y.'],
       ['/{a}.min.{b}', '/x.min.'],
+      ['/{*a}-{*b}', '/x-y\n-z'],
+      ['/{*a}/{*b}', '/x/y\n/z'],
+      ['/{a}-\n{*b}', '/x-\nabx\n-'],
     ])('should not match %s on %s', (pattern, path) => {
       expectFailure(pattern, path);
     });
@@ -336,6 +394,22 @@ describe('match', () => {
       ['/{*a?}-{b}-{c}', `/a${'-a'.repeat(8000)}\n/a`],
       ['/{a?}--{b}--{c}', `/a${'--a'.repeat(5000)}/a`],
       ['::{a}-{b}-{c}', `::${'-a'.repeat(1000)}::a::a`, { delimiter: '::' }],
+      ['/{*a}-{*b}', `/${'a-'.repeat(8000)}a\n`],
+      ['/{*a}-x-{*b}', `/${'1-x-'.repeat(6000)}1\n`],
+      ['/{a}-{*b}', `/${'a-'.repeat(8000)}a\n`],
+      ['/{a}-{*b?}', `/${'a-'.repeat(8000)}a\n`],
+      ['/{a}{*b}/x', `/${'a'.repeat(16000)}\n`],
+      ['/{*a}{*b}', `/${'a'.repeat(16000)}\n`],
+      ['/{*a}/{*b}', `/${'a/'.repeat(8000)}a\n`],
+      ['/{*a}/x/{*b}', `/${'x/'.repeat(8000)}x\n`],
+      ['/{*a}/{*b?}', `/${'a/'.repeat(8000)}a\n`],
+      ['/{a}/{b?}-{c}', `/a${'-a'.repeat(8000)}/a/a`],
+      ['/{a}/{b?}/{c?}-{d}', `/a${'-a'.repeat(8000)}/a/a`],
+      ['/{a}x/{b?}-{c}', `/a${'-x-a'.repeat(6000)}/a/a`],
+      ['/{a}/{b:int?}-{c}', `/1${'-x-1'.repeat(4000)}/a`],
+      ['/{*a}/{b?}-{c}', `/a${'-a'.repeat(8000)}/a/a`],
+      ['/{a}/{b?}-{*c}', `/a${'-a'.repeat(8000)}\n`],
+      ['/{a}/{b?}-{c}/{id:uuid}', `/a${'-a'.repeat(8000)}/a/a`],
     ])(
       'should reject a crafted path for %s in linear time',
       (pattern, path, options?: MatchOptions) => {
@@ -354,6 +428,7 @@ describe('match', () => {
         ['/x/{a?}.{b}/{id:uuid}', `/x/a${'.a'.repeat(8000)}/a`],
         ['/{a?}-{b}/{id:hex}', `/a${'-a'.repeat(8000)}/z`],
         ['/{a?}-{b}/{c:regex((x|y))}', `/a${'-a'.repeat(8000)}/z`],
+        ['/{a}/{b:uuid?}-{c}', `/a${'-a'.repeat(8000)}/a`],
       ])('should reject a crafted path for %s in linear time', (pattern, path) => {
         const resolve = match(pattern);
         const start = performance.now();
@@ -394,6 +469,16 @@ describe('match', () => {
       ['/{a?}-{b}', /^(?:\/([^/]+))?-([^/]+)\/?$/i],
       ['/{a?}-{b?}-{c}', /^(?:\/([^/]+))?-([^/]+)?-([^/]+)\/?$/i],
       ['/{*a?}-{b}', /^(?:\/(.*))?-([^/]+)\/?$/i],
+      ['/{*a}-{*b}', /^\/(.*)-(.*)\/?$/i],
+      ['/{a}-{*b}', /^\/([^/]+)-(.*)\/?$/i],
+      ['/{a}:-{*b}--{*c}', /^\/([^/]+):-(.*)--(.*)\/?$/i],
+      ['/{a}{*b}', /^\/([^/]+)(.*)\/?$/i],
+      ['/{*a}/{*b}', /^\/(.*)\/(.*)\/?$/i],
+      ['/{*a}/{*b?}', /^\/(.*)(?:\/(.*))?\/?$/i],
+      ['/{a}/{b?}-{c}', /^\/([^/]+)(?:\/([^/]+))?-([^/]+)\/?$/i],
+      ['/{a}x/{b?}-{c}', /^\/([^/]+)x(?:\/([^/]+))?-([^/]+)\/?$/i],
+      ['/{a}/{b:int?}-{c}', /^\/([^/]+)(?:\/(-?\d+))?-([^/]+)\/?$/i],
+      ['/{a}/{b?}/{c?}-{d}', /^\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?-([^/]+)\/?$/i],
       [
         '::{a}:{b}-{c}',
         /^::((?:(?!::)[^])+):((?:(?!::)[^])+)-((?:(?!::)[^])+)(?:::)?$/i,

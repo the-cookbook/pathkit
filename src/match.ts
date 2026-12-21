@@ -279,6 +279,28 @@ const getFollowingPattern = (
   return `(?:${taken}(?:${tail})?|${tail})`;
 };
 
+const getWildcardFollowingPattern = (
+  text: string,
+  escapedText: string,
+  wildcard: boolean,
+  delimiter: string,
+  escapedDelimiter: string,
+): string => {
+  const rest = wildcard ? '' : `(?:${escapedDelimiter}.*)?`;
+
+  if (text === '') {
+    return rest;
+  }
+
+  const single = text.length === 1;
+  const end = single ? escapedText : escapeRegex(text.slice(-1));
+  const free = wildcard
+    ? `[^${lineTerminators}${end}]`
+    : anyBut(lineTerminators + end, delimiter, escapedDelimiter);
+
+  return single ? `${free}*${rest}` : `(?:${free}|${end}(?<!${escapedText}))*${rest}`;
+};
+
 const sharesCharacter = (text: string, delimiter: string): boolean => {
   for (let i = 0; i < delimiter.length; i++) {
     if (text.includes(delimiter[i]!)) {
@@ -293,6 +315,38 @@ const canTake = (wildcard: boolean, text: string, options: ResolvedMatchOptions)
   !sharesCharacter(text, options.delimiter) &&
   (options.sensitive || !sharesCharacter(text.toUpperCase(), options.delimiter.toUpperCase())) &&
   !(wildcard && lineTerminator.test(text));
+
+// A wildcard after a wildcard needs only text without line terminators: the earlier one can take any
+// other text, delimiters included. After a param, the wildcard may end inside a delimiter of several
+// characters, which a pattern that stops before the delimiter would reject.
+const getRestrictedPattern = (
+  param: CompiledParam,
+  anchor: ParameterSegment | undefined,
+  text: string,
+  escapedText: string,
+  options: ResolvedMatchOptions,
+  escapedDelimiter: string,
+): string | undefined => {
+  if (!anchor || !param.plain) {
+    return undefined;
+  }
+
+  const { delimiter } = options;
+
+  if (!param.segment.wildcard) {
+    return canTake(anchor.wildcard, text, options)
+      ? getFollowingPattern(text, escapedText, anchor.wildcard, delimiter, escapedDelimiter)
+      : undefined;
+  }
+
+  return (
+    anchor.wildcard
+      ? !lineTerminator.test(text)
+      : delimiter.length === 1 && canTake(true, text, options)
+  )
+    ? getWildcardFollowingPattern(text, escapedText, anchor.wildcard, delimiter, escapedDelimiter)
+    : undefined;
+};
 
 const compiles = (source: string): boolean => {
   try {
@@ -309,27 +363,28 @@ const duplicateNames = compiles('(?<a>x)|(?<a>y)');
 
 const backReference = /\\[1-9k]/;
 
-const groupedPatterns = new Map<string, boolean>();
+const containedPatterns = new Map<string, boolean>();
 
-const staysInGroup = (source: string): boolean => {
-  let grouped = groupedPatterns.get(source);
+const isContained = (source: string): boolean => {
+  let contained = containedPatterns.get(source);
 
-  if (grouped === undefined) {
-    grouped = compiles(`(?:${source})`);
-    groupedPatterns.set(source, grouped);
+  if (contained === undefined) {
+    contained = compiles(source);
+    containedPatterns.set(source, contained);
   }
 
-  return grouped;
+  return contained;
 };
 
 // Rewriting param patterns keeps every match only when no constraint pattern refers back to a captured
-// value or reaches past its own group, as an open `[` class or an unclosed lookbehind would, and no
-// param name holds `>`, which ends a group name and leaves the rest of the name as pattern text.
+// value or reaches past its own group, as an open `[` class, an unclosed lookbehind or `a)|(?:b` would,
+// none of which compiles on its own, and no param name holds `>`, which ends a group name and leaves
+// the rest of the name as pattern text.
 const canRewrite = (params: readonly CompiledParam[]): boolean => {
   for (let i = 0; i < params.length; i++) {
     const { name, plain, source } = params[i]!;
 
-    if (name.includes('>') || (!plain && (backReference.test(source) || !staysInGroup(source)))) {
+    if (name.includes('>') || (!plain && (backReference.test(source) || !isContained(source)))) {
       return false;
     }
   }
@@ -341,7 +396,9 @@ interface Branch {
   start: number;
   prefix: string;
   head: string;
-  wildcard: boolean;
+  anchor: ParameterSegment | undefined;
+  offset: number;
+  escapedOffset: number;
 }
 
 const toGroup = (
@@ -385,36 +442,67 @@ const buildRouteSource = (
 
     if (isParameterToken(segment)) {
       const param = params[position]!;
-      const anchor = previous ?? branch;
-      const restricted =
-        anchor &&
-        param.plain &&
-        !segment.wildcard &&
-        canTake(anchor.wildcard, text, options) &&
-        (rewritable ??= canRewrite(params))
-          ? getFollowingPattern(text, escapedText, anchor.wildcard, delimiter, escapedDelimiter)
-          : undefined;
       const before = segments[index - 1];
       const popped = segment.optional && endsWithDelimiter(before, delimiter);
-      let next: Branch | undefined;
+      let absent = getRestrictedPattern(
+        param,
+        previous,
+        text,
+        escapedText,
+        options,
+        escapedDelimiter,
+      );
+      let present =
+        branch &&
+        getRestrictedPattern(
+          param,
+          branch.anchor,
+          text.slice(branch.offset),
+          escapedText.slice(branch.escapedOffset),
+          options,
+          escapedDelimiter,
+        );
 
-      if (branch && restricted !== undefined) {
+      if ((absent ?? present) !== undefined && !(rewritable ??= canRewrite(params))) {
+        absent = present = undefined;
+      }
+
+      const restricted = absent === present || !branch ? absent : undefined;
+
+      if (branch && absent !== present && !popped && (capture !== 'named' || duplicateNames)) {
         const suffix = segment.optional ? '?' : '';
+        const tail = escapedText.slice(branch.escapedOffset);
 
         regexParts.length = branch.start;
         regexParts.push(
-          `${branch.prefix}(?:${branch.head}${escapedText}${toGroup(param, restricted, capture, reads)}${suffix}|${escapedText}${toGroup(param, param.source, capture, reads)}${suffix})`,
+          `${branch.prefix}(?:${branch.head}${tail}${toGroup(param, present ?? param.source, capture, reads)}${suffix}|${tail}${toGroup(param, absent ?? param.source, capture, reads)}${suffix})`,
         );
       } else if (popped) {
         const prefix = escapeRegex(before.value.slice(0, -delimiter.length));
-        const head = `${escapedDelimiter}${toGroup(param, param.source, capture, reads)}`;
+        const head = `${escapedDelimiter}${toGroup(param, restricted ?? param.source, capture, reads)}`;
+        // With the optional absent, the next param follows the anchor before it. After another optional,
+        // that anchor is known only when both of its cases give the same anchor and text.
+        const carried =
+          !branch ||
+          (branch.offset === 0 &&
+            branch.anchor !== undefined &&
+            branch.anchor.wildcard === previous?.wildcard)
+            ? previous
+            : undefined;
 
         regexParts.pop();
         regexParts.push(`${prefix}(?:${head})?`);
-        next =
-          param.plain && (capture !== 'named' || duplicateNames)
-            ? { start: regexParts.length - 1, prefix, head, wildcard: segment.wildcard }
-            : undefined;
+        previous = carried;
+        text = carried ? text.slice(0, -delimiter.length) : '';
+        escapedText = carried ? escapedText.slice(0, -escapedDelimiter.length) : '';
+        branch = {
+          start: regexParts.length - 1,
+          prefix,
+          head,
+          anchor: param.plain ? segment : undefined,
+          offset: text.length,
+          escapedOffset: escapedText.length,
+        };
       } else {
         const group = toGroup(param, restricted ?? param.source, capture, reads);
 
@@ -422,10 +510,13 @@ const buildRouteSource = (
       }
 
       position += 1;
-      previous = param.plain && !popped ? segment : undefined;
-      branch = next;
-      text = '';
-      escapedText = '';
+
+      if (!popped) {
+        previous = param.plain ? segment : undefined;
+        branch = undefined;
+        text = '';
+        escapedText = '';
+      }
 
       continue;
     }

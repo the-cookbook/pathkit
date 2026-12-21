@@ -1,0 +1,5 @@
+---
+'@cookbook/pathkit': patch
+---
+
+`match()` runs in linear time on more routes with several params: a wildcard after another param in the same segment or the next one, such as `/{a}-{*b}`, `/{*a}.{*b}` or `/{*a}/{*b}`, and an optional segment between two params, such as `/{a}/{b?}-{c}` or `/{a}/{b:int?}-{c}`. On such a route, a crafted path could take quadratic time to match. A wildcard after a param keeps its timing when the delimiter has several characters. When the optional segment has a constraint or text before its delimiter, as in `/{a}x/{b?}-{c}`, and the route also needs named groups, as with a `uuid` constraint, Node.js 20 and 22 keep the previous timing. Matches and params are unchanged.
