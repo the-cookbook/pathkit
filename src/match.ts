@@ -294,6 +294,25 @@ const canTake = (wildcard: boolean, text: string, options: ResolvedMatchOptions)
   (options.sensitive || !sharesCharacter(text.toUpperCase(), options.delimiter.toUpperCase())) &&
   !(wildcard && lineTerminator.test(text));
 
+const backReference = /\\[1-9]/;
+
+const hasBackReference = (source: string): boolean => backReference.test(source);
+
+const someConstraintPattern = (
+  params: readonly CompiledParam[],
+  test: (source: string) => boolean,
+): boolean => {
+  for (let i = 0; i < params.length; i++) {
+    const { plain, source } = params[i]!;
+
+    if (!plain && test(source)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 interface Branch {
   start: number;
   prefix: string;
@@ -364,7 +383,7 @@ const buildRouteSource = (
         regexParts.pop();
         regexParts.push(`${prefix}(?:${head})?`);
         next =
-          param.plain && capture !== 'named'
+          param.plain && capture !== 'named' && !someConstraintPattern(params, hasBackReference)
             ? { start: regexParts.length - 1, prefix, head, wildcard: segment.wildcard }
             : undefined;
       } else {

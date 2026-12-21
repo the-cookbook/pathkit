@@ -157,6 +157,17 @@ describe('match', () => {
       expectSuccess(pattern, path, params);
     });
 
+    it('should keep the group numbers that constraint patterns refer to', () => {
+      expectSuccess('/{a?}-{b}/{c:regex(\\2)}', '-\u0002/\u0002', { b: '\u0002', c: '\u0002' });
+      expectSuccess('/{a?}-{b}/{c:regex(\\2)}', '/p-\u0002/\u0002', {
+        a: 'p',
+        b: '\u0002',
+        c: '\u0002',
+      });
+      expectSuccess('/{a?}-{b}/{c:regex(\\4)}', '/p-q/\u0004', { a: 'p', b: 'q', c: '\u0004' });
+      expectSuccess('/{a?}-{b}/{c:regex(\\4)}', '-q/\u0004', { b: 'q', c: '\u0004' });
+    });
+
     it('should split as before with other delimiters', () => {
       expectSuccess('::{a}-{b}', '::p-q-r', { a: 'p-q', b: 'r' }, { delimiter: '::' });
       expectSuccess('::{a}:{b}', '::p::q', { a: 'p', b: ':q' }, { delimiter: '::' });
