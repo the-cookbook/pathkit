@@ -222,6 +222,41 @@ describe('match', () => {
       });
     });
 
+    it('should keep the split inside a lookbehind that a constraint pattern opens', () => {
+      const behind = createConstraint({
+        parse: () => undefined,
+        verify: () => undefined,
+        toRegExp: () => '.*)(?<=(?:',
+      });
+      const close = createConstraint({
+        parse: () => undefined,
+        verify: () => undefined,
+        toRegExp: () => ')',
+      });
+
+      expect(
+        match('/{c:behind}{a}-{b}{d:close}', { constraints: { behind, close } })('/k-l-m'),
+      ).toStrictEqual({
+        match: true,
+        path: '/k-l-m',
+        params: { c: 'k-l-m', a: 'k', b: 'l-m', d: '' },
+      });
+    });
+
+    it('should keep the matches of a route whose param name holds >', () => {
+      expect(match('/{x}-{a>b}')('/q-b>1-2')).toStrictEqual({
+        match: true,
+        path: '/q-b>1-2',
+        params: { x: 'q' },
+      });
+      expect(match('/{a>x|}-{b}')('/x-1-2')).toStrictEqual({
+        match: true,
+        path: '/x-1-2',
+        params: { b: '1-2' },
+      });
+      expect(match('/{x}-{b>[}')('/q-1')).toStrictEqual({ match: false, params: null });
+    });
+
     it('should keep the group numbers that constraint patterns refer to', () => {
       expectSuccess('/{a?}-{b}/{c:regex(\\2)}', '-\u0002/\u0002', { b: '\u0002', c: '\u0002' });
       expectSuccess('/{a?}-{b}/{c:regex(\\2)}', '/p-\u0002/\u0002', {

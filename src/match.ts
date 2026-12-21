@@ -309,13 +309,27 @@ const duplicateNames = compiles('(?<a>x)|(?<a>y)');
 
 const backReference = /\\[1-9k]/;
 
-// Rewriting param patterns keeps every match only when no constraint pattern refers back to a captured
-// value and, with named groups, none leaves a `[` class open to take in the text after it.
-const canRewrite = (params: readonly CompiledParam[], named: boolean): boolean => {
-  for (let i = 0; i < params.length; i++) {
-    const { plain, source } = params[i]!;
+const groupedPatterns = new Map<string, boolean>();
 
-    if (!plain && (backReference.test(source) || (named && !compiles(`(?:${source})`)))) {
+const staysInGroup = (source: string): boolean => {
+  let grouped = groupedPatterns.get(source);
+
+  if (grouped === undefined) {
+    grouped = compiles(`(?:${source})`);
+    groupedPatterns.set(source, grouped);
+  }
+
+  return grouped;
+};
+
+// Rewriting param patterns keeps every match only when no constraint pattern refers back to a captured
+// value or reaches past its own group, as an open `[` class or an unclosed lookbehind would, and no
+// param name holds `>`, which ends a group name and leaves the rest of the name as pattern text.
+const canRewrite = (params: readonly CompiledParam[]): boolean => {
+  for (let i = 0; i < params.length; i++) {
+    const { name, plain, source } = params[i]!;
+
+    if (name.includes('>') || (!plain && (backReference.test(source) || !staysInGroup(source)))) {
       return false;
     }
   }
@@ -377,7 +391,7 @@ const buildRouteSource = (
         param.plain &&
         !segment.wildcard &&
         canTake(anchor.wildcard, text, options) &&
-        (rewritable ??= canRewrite(params, capture === 'named'))
+        (rewritable ??= canRewrite(params))
           ? getFollowingPattern(text, escapedText, anchor.wildcard, delimiter, escapedDelimiter)
           : undefined;
       const before = segments[index - 1];
