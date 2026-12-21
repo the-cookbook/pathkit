@@ -137,6 +137,22 @@ describe('match', () => {
       ['/{name}.min.{ext}', '/a.min.js.min.', { name: 'a', ext: 'js.min.' }],
       ['/{*path}.min.{ext}', '/js/x.min.\n.min.y', { path: 'js/x', ext: '\n.min.y' }],
       ['/{*a}--{b}', '/x--y\n--z', { a: 'x', b: 'y\n--z' }],
+      ['{a?}-{b}', '-x-y', { a: '-x', b: 'y' }],
+      ['/{a?}-{b}', '-x-y', { b: 'x-y' }],
+      ['/{a?}-{b?}-{c}', '/x-y-z-w', { a: 'x-y', b: 'z', c: 'w' }],
+      ['/{a?}-{b?}-{c}', '--y-z', { b: '-y', c: 'z' }],
+      ['/{a?}-{b?}-{c}', '/x--z', { a: 'x', c: 'z' }],
+      ['/{*a?}-{b}', '/x/y-z', { a: 'x/y', b: 'z' }],
+      ['/{*a?}-{b}', '-y-z', { b: 'y-z' }],
+      ['/x/{a?}.{b}', '/x.b.c', { b: 'b.c' }],
+      ['/x/{a?}.{b}', '/x/a.b.c', { a: 'a.b', b: 'c' }],
+      ['/{a?}--{b}', '--y--z', { b: 'y--z' }],
+      ['/{a?}--{b}', '/x---y', { a: 'x-', b: 'y' }],
+      ['/{a?}{b}', 'xy', { b: 'xy' }],
+      ['/{a?}{b}', '/xy', { a: 'x', b: 'y' }],
+      ['/{a:int?}-{b}', '/12-x-y', { a: '12', b: 'x-y' }],
+      ['/{a?}-{b}/{c:regex((x|y))}', '/p-q-r/x', { a: 'p-q', b: 'r', c: 'x' }],
+      ['/{a?}-{b}/{c:regex((x|y))}', '-q-r/y', { b: 'q-r', c: 'y' }],
     ])('should split %s on %s as before', (pattern, path, params) => {
       expectSuccess(pattern, path, params);
     });
@@ -145,6 +161,8 @@ describe('match', () => {
       expectSuccess('::{a}-{b}', '::p-q-r', { a: 'p-q', b: 'r' }, { delimiter: '::' });
       expectSuccess('::{a}:{b}', '::p::q', { a: 'p', b: ':q' }, { delimiter: '::' });
       expectSuccess('x{a}-{b}', 'xp-q-r', { a: 'p-q', b: 'r' }, { delimiter: 'x' });
+      expectSuccess('::{a?}-{b}', '::x-y-z', { a: 'x-y', b: 'z' }, { delimiter: '::' });
+      expectSuccess('::{a?}-{b}', '-y-z', { b: 'y-z' }, { delimiter: '::' });
       expectFailure('::{a}-{b}', '::p-q::r', { delimiter: '::' });
       expectFailure('x{a}-{b}', 'xp-Xq', { delimiter: 'x' });
     });
@@ -173,6 +191,12 @@ describe('match', () => {
       );
       expectSuccess('/{a}-{b}', '/x%20y-z', { a: 'x y', b: 'z' }, { decode: true });
       expectSuccess('/{a:int}-{b:int}', '/1-2', { a: '1', b: '2' }, { strict: true });
+      expectSuccess('/{a?}-{b:int}', '/x-1', { a: 'x', b: '1' }, { strict: true });
+      expectSuccess('/{a?}-{b:int}', '-1', { b: '1' }, { strict: true });
+      expectSuccess('/{a?}-{b}', '/x%20-y', { a: 'x ', b: 'y' }, { decode: true });
+      expectSuccess('/{a?}-{b}', '-x%20y', { b: 'x y' }, { decode: true });
+      expectSuccess('/{a?}-{b}', '-X-Y', { b: 'X-Y' }, { sensitive: true });
+      expectSuccess('/{a?}-{b}', '/x-y/z', { a: 'x', b: 'y' }, { end: false }, '/x-y');
     });
 
     it.each([
@@ -185,6 +209,11 @@ describe('match', () => {
       ['/{*a}-{b}', `/${'-a'.repeat(10000)}\n/x/y`],
       ['/{a}--{b}--{c}', `/a${'--a'.repeat(1000)}/a`],
       ['/{a}.min.{b}.min.{c}', `/a${'.min.a'.repeat(1000)}/a`],
+      ['/{a?}-{b}', `/a${'-a'.repeat(8000)}/a`],
+      ['/{a?}-{b?}-{c}', `/a${'-a'.repeat(8000)}/a`],
+      ['/x/{a?}.{b}', `/x/a${'.a'.repeat(8000)}/a`],
+      ['/{*a?}-{b}-{c}', `/a${'-a'.repeat(8000)}\n/a`],
+      ['/{a?}--{b}--{c}', `/a${'--a'.repeat(5000)}/a`],
       ['::{a}-{b}-{c}', `::${'-a'.repeat(1000)}::a::a`, { delimiter: '::' }],
     ])(
       'should reject a crafted path for %s in linear time',
@@ -225,6 +254,9 @@ describe('match', () => {
       ['/{a}.{b}', /^\/([^/]+)\.([^/]+)\/?$/i],
       ['/{*a}--{b}', /^\/(.*)--([^/]+)\/?$/i],
       ['/{*a}.v.{b}', /^\/(.*)\.v\.([^/]+)\/?$/i],
+      ['/{a?}-{b}', /^(?:\/([^/]+))?-([^/]+)\/?$/i],
+      ['/{a?}-{b?}-{c}', /^(?:\/([^/]+))?-([^/]+)?-([^/]+)\/?$/i],
+      ['/{*a?}-{b}', /^(?:\/(.*))?-([^/]+)\/?$/i],
       [
         '::{a}:{b}-{c}',
         /^::((?:(?!::)[^])+):((?:(?!::)[^])+)-((?:(?!::)[^])+)(?:::)?$/i,

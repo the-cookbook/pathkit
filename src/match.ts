@@ -36,7 +36,6 @@ type ResolvedMatchOptions = { [Key in keyof MatchOptions]-?: NonNullable<MatchOp
 
 interface CompiledParam {
   name: string;
-  index: number;
   source: string;
   formatted: boolean;
   plain: boolean;
@@ -232,24 +231,6 @@ const endsWithDelimiter = (
   delimiter !== '' &&
   segment.value?.endsWith(delimiter) === true;
 
-const buildOptionalParamPattern = (
-  group: string,
-  segmentIndex: number,
-  segments: readonly RouteSegment[],
-  regexParts: string[],
-  delimiter: string,
-): string => {
-  const previousSegment = segments[segmentIndex - 1];
-
-  if (!endsWithDelimiter(previousSegment, delimiter)) {
-    return `${group}?`;
-  }
-
-  regexParts.pop();
-
-  return `${escapeRegex(previousSegment.value.slice(0, -delimiter.length))}(?:${escapeRegex(delimiter)}${group})?`;
-};
-
 const plainGroupName = /^[$A-Z_a-z][\w$]*$/;
 const captureSyntax = /^\?|\((?!\?)|\(\?<(?![=!])|\\k/;
 
@@ -313,17 +294,45 @@ const canTake = (wildcard: boolean, text: string, options: ResolvedMatchOptions)
   (options.sensitive || !sharesCharacter(text.toUpperCase(), options.delimiter.toUpperCase())) &&
   !(wildcard && lineTerminator.test(text));
 
+interface Branch {
+  start: number;
+  prefix: string;
+  head: string;
+  wildcard: boolean;
+}
+
+const toGroup = (
+  param: CompiledParam,
+  source: string,
+  capture: Capture,
+  reads: CompiledParam[] | undefined,
+): string => {
+  if (capture === 'named') {
+    return `(?<${param.name}>${source})`;
+  }
+
+  if (capture === 'none') {
+    return param.segment.optional ? `(?:${source})` : source;
+  }
+
+  reads?.push(param);
+
+  return `(${source})`;
+};
+
 const buildRouteSource = (
   segments: readonly RouteSegment[],
   params: readonly CompiledParam[],
   options: ResolvedMatchOptions,
   escapedDelimiter: string,
   capture: Capture,
+  reads?: CompiledParam[],
 ): string => {
   const { delimiter } = options;
   const regexParts: string[] = [];
   let position = 0;
   let previous: ParameterSegment | undefined;
+  let branch: Branch | undefined;
   let text = '';
   let escapedText = '';
 
@@ -332,29 +341,43 @@ const buildRouteSource = (
 
     if (isParameterToken(segment)) {
       const param = params[position]!;
-      const source =
-        previous && param.plain && !segment.wildcard && canTake(previous.wildcard, text, options)
-          ? getFollowingPattern(text, escapedText, previous.wildcard, delimiter, escapedDelimiter)
-          : param.source;
-      let group = segment.optional ? `(?:${source})` : source;
+      const anchor = previous ?? branch;
+      const restricted =
+        anchor && param.plain && !segment.wildcard && canTake(anchor.wildcard, text, options)
+          ? getFollowingPattern(text, escapedText, anchor.wildcard, delimiter, escapedDelimiter)
+          : undefined;
+      const before = segments[index - 1];
+      const popped = segment.optional && endsWithDelimiter(before, delimiter);
+      let next: Branch | undefined;
 
-      if (capture === 'named') {
-        group = `(?<${segment.name}>${source})`;
-      } else if (capture === 'indexed') {
-        group = `(${source})`;
+      if (branch && restricted !== undefined) {
+        const suffix = segment.optional ? '?' : '';
+
+        regexParts.length = branch.start;
+        regexParts.push(
+          `${branch.prefix}(?:${branch.head}${escapedText}${toGroup(param, restricted, capture, reads)}${suffix}|${escapedText}${toGroup(param, param.source, capture, reads)}${suffix})`,
+        );
+      } else if (popped) {
+        const prefix = escapeRegex(before.value.slice(0, -delimiter.length));
+        const head = `${escapedDelimiter}${toGroup(param, param.source, capture, reads)}`;
+
+        regexParts.pop();
+        regexParts.push(`${prefix}(?:${head})?`);
+        next =
+          param.plain && capture !== 'named'
+            ? { start: regexParts.length - 1, prefix, head, wildcard: segment.wildcard }
+            : undefined;
+      } else {
+        const group = toGroup(param, restricted ?? param.source, capture, reads);
+
+        regexParts.push(segment.optional ? `${group}?` : group);
       }
-
-      const popped = segment.optional && endsWithDelimiter(segments[index - 1], delimiter);
 
       position += 1;
       previous = param.plain && !popped ? segment : undefined;
+      branch = next;
       text = '';
       escapedText = '';
-      regexParts.push(
-        segment.optional
-          ? buildOptionalParamPattern(group, index, segments, regexParts, delimiter)
-          : group,
-      );
 
       continue;
     }
@@ -377,8 +400,9 @@ const buildPattern = (
   options: ResolvedMatchOptions,
   escapedDelimiter: string,
   capture: Capture,
+  reads?: CompiledParam[],
 ): RegExp => {
-  const routeSource = buildRouteSource(segments, params, options, escapedDelimiter, capture);
+  const routeSource = buildRouteSource(segments, params, options, escapedDelimiter, capture, reads);
   const regexEnding = getRegexEnding(routeSource, escapedDelimiter, options);
 
   return new RegExp(`^${routeSource}${regexEnding}`, options.sensitive ? '' : 'i');
@@ -418,7 +442,6 @@ const compileRoute = (
     formatted ||= formattedParam;
     params.push({
       name: segment.name,
-      index: params.length + 1,
       source:
         constraintPattern ?? getDefaultParamPattern(segment, options.delimiter, escapedDelimiter),
       formatted: formattedParam,
@@ -469,17 +492,20 @@ const buildCapturingPattern = (
   options: ResolvedMatchOptions,
   escapedDelimiter: string,
   named: boolean,
-): { pattern: RegExp; named: boolean } => {
-  const build = (useNames: boolean) => ({
-    pattern: buildPattern(
+): { pattern: RegExp; named: boolean; reads: readonly CompiledParam[] } => {
+  const build = (useNames: boolean) => {
+    const reads: CompiledParam[] = [];
+    const pattern = buildPattern(
       segments,
       params,
       options,
       escapedDelimiter,
       useNames ? 'named' : 'indexed',
-    ),
-    named: useNames,
-  });
+      reads,
+    );
+
+    return { pattern, named: useNames, reads: useNames ? params : reads };
+  };
 
   if (named) {
     return build(true);
@@ -504,11 +530,10 @@ const matchPlain =
     const params = new MatchedParams();
 
     for (let i = 0; i < compiledParams.length; i++) {
-      const { name, index } = compiledParams[i]!;
-      const value = result[index];
+      const value = result[i + 1];
 
       if (value !== undefined) {
-        params[name] = value;
+        params[compiledParams[i]!.name] = value;
       }
     }
 
@@ -706,7 +731,7 @@ const match = ((route: string, options: MatchOptions & ConstraintOptions = {}) =
     }
   }
 
-  const { pattern, named } = buildCapturingPattern(
+  const { pattern, named, reads } = buildCapturingPattern(
     segments,
     compiledParams,
     resolvedOptions,
@@ -715,7 +740,7 @@ const match = ((route: string, options: MatchOptions & ConstraintOptions = {}) =
   );
 
   if (!named && !constrained && !formatted) {
-    return matchPlain(pattern, compiledParams, probe);
+    return matchPlain(pattern, reads, probe);
   }
 
   const passesConstraints = (name: string, value: string, segment: PreparedSegment): boolean => {
@@ -739,9 +764,9 @@ const match = ((route: string, options: MatchOptions & ConstraintOptions = {}) =
 
     const params = new MatchedParams();
 
-    for (let i = 0; i < compiledParams.length; i++) {
-      const { name, index, formatted, segment } = compiledParams[i]!;
-      const value = named ? result.groups?.[name] : result[index];
+    for (let i = 0; i < reads.length; i++) {
+      const { name, formatted, segment } = reads[i]!;
+      const value = named ? result.groups?.[name] : result[i + 1];
 
       // An empty optional param with constraints counts as not set, as in `compile()`: it is left out
       // unchecked, so a matched value always passes its constraints.
