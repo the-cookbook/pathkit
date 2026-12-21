@@ -126,6 +126,17 @@ describe('match', () => {
       ['/{*a}{b}', '/xyz', { a: 'xy', b: 'z' }],
       ['/{*a}{b}', '/xy\nz', { a: 'xy', b: '\nz' }],
       ['/{*a}-{b}', '/x-\n-y', { a: 'x', b: '\n-y' }],
+      ['/{a}.{b}', '/x..', { a: 'x', b: '.' }],
+      ['/{a}.{b}', '/x.y.', { a: 'x', b: 'y.' }],
+      ['/{*a}.{b}', '/x.y\nz', { a: 'x', b: 'y\nz' }],
+      ['/{*a}.{b}', '/x.y.\nz', { a: 'x.y', b: '\nz' }],
+      ['/{a}--{b}', '/x---', { a: 'x', b: '-' }],
+      ['/{a}--{b}', '/x--y--', { a: 'x', b: 'y--' }],
+      ['/{a}-x{b}', '/p-x-x', { a: 'p', b: '-x' }],
+      ['/{name}.min.{ext}', '/a.min..js', { name: 'a', ext: '.js' }],
+      ['/{name}.min.{ext}', '/a.min.js.min.', { name: 'a', ext: 'js.min.' }],
+      ['/{*path}.min.{ext}', '/js/x.min.\n.min.y', { path: 'js/x', ext: '\n.min.y' }],
+      ['/{*a}--{b}', '/x--y\n--z', { a: 'x', b: 'y\n--z' }],
     ])('should split %s on %s as before', (pattern, path, params) => {
       expectSuccess(pattern, path, params);
     });
@@ -144,6 +155,7 @@ describe('match', () => {
       ['/{a?}-{b}', '/-y'],
       ['/{a:minlength(2)}-{b}', '/x-y'],
       ['/{*a}.{ext}', '/x/y.'],
+      ['/{a}.min.{b}', '/x.min.'],
     ])('should not match %s on %s', (pattern, path) => {
       expectFailure(pattern, path);
     });
@@ -171,6 +183,8 @@ describe('match', () => {
       ['/{*a}.{ext}', `/${'.'.repeat(20000)}/a`],
       ['/{*a}-{b}-{c}', `/a${'-a'.repeat(1000)}/a`],
       ['/{*a}-{b}', `/${'-a'.repeat(10000)}\n/x/y`],
+      ['/{a}--{b}--{c}', `/a${'--a'.repeat(1000)}/a`],
+      ['/{a}.min.{b}.min.{c}', `/a${'.min.a'.repeat(1000)}/a`],
       ['::{a}-{b}-{c}', `::${'-a'.repeat(1000)}::a::a`, { delimiter: '::' }],
     ])(
       'should reject a crafted path for %s in linear time',
@@ -208,6 +222,9 @@ describe('match', () => {
       ['/{a}--{b}', /^\/([^/]+)--([^/]+)\/?$/i],
       ['/{*a}-{b}', /^\/(.*)-([^/]+)\/?$/i],
       ['/{*a}.{b}{c}', /^\/(.*)\.([^/]+)([^/]+)\/?$/i],
+      ['/{a}.{b}', /^\/([^/]+)\.([^/]+)\/?$/i],
+      ['/{*a}--{b}', /^\/(.*)--([^/]+)\/?$/i],
+      ['/{*a}.v.{b}', /^\/(.*)\.v\.([^/]+)\/?$/i],
       [
         '::{a}:{b}-{c}',
         /^::((?:(?!::)[^])+):((?:(?!::)[^])+)-((?:(?!::)[^])+)(?:::)?$/i,

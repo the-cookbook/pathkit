@@ -282,17 +282,20 @@ const getFollowingPattern = (
   escapedDelimiter: string,
 ): string => {
   const char = anyBut('', delimiter, escapedDelimiter);
-  const last = wildcard ? `(?:(?=[${lineTerminators}])${char}+|${char})` : char;
+  const run = wildcard ? `(?=[${lineTerminators}])${char}+|` : '';
 
   if (text === '') {
-    return last;
+    return wildcard ? `(?:${run}${char})` : char;
   }
 
-  const end = text.length === 1 ? escapedText : escapeRegex(text.slice(-1));
+  const single = text.length === 1;
+  const end = single ? escapedText : escapeRegex(text.slice(-1));
   const free = anyBut(`${wildcard ? lineTerminators : ''}${end}`, delimiter, escapedDelimiter);
-  const notEnding = text.length === 1 ? '' : `(?:${end}(?<!${escapedText})${free}*)*`;
+  const notEnding = `${end}(?<!${escapedText})`;
+  const taken = single ? `${free}+` : `(?:${free}|${notEnding})${free}*(?:${notEnding}${free}*)*`;
+  const tail = `${run}${end}${single ? '' : `(?<=${escapedText})`}`;
 
-  return `${free}*${notEnding}${last}`;
+  return `(?:${taken}(?:${tail})?|${tail})`;
 };
 
 const sharesCharacter = (text: string, delimiter: string): boolean => {
