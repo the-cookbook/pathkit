@@ -81,13 +81,13 @@ const getDefaultParamPattern = (paramSegment: ParameterSegment, delimiter: strin
   return `[^${escapeRegex(delimiter)}]+`;
 };
 
-const getParamPattern = (
+const getConstraintPattern = (
   paramSegment: ParameterSegment,
   options: ResolvedMatchOptions,
   resolveConstraint: ConstraintResolver,
-): string => {
+): string | undefined => {
   if (!paramSegment.constraints.length) {
-    return getDefaultParamPattern(paramSegment, options.delimiter);
+    return undefined;
   }
 
   for (const constraint of paramSegment.constraints) {
@@ -116,7 +116,7 @@ const getParamPattern = (
     }
   }
 
-  return getDefaultParamPattern(paramSegment, options.delimiter);
+  return undefined;
 };
 
 const formatMatchedValue = (
@@ -177,6 +177,9 @@ const assertUniqueParamName = (name: string, seenParamNames: Set<string>): void 
   seenParamNames.add(name);
 };
 
+const getLiteralValue = (segment: RouteSegment | undefined): string | undefined =>
+  segment && isLiteralToken(segment) ? segment.value : undefined;
+
 const buildOptionalParamPattern = (
   paramName: string,
   paramPattern: string,
@@ -185,13 +188,12 @@ const buildOptionalParamPattern = (
   regexParts: string[],
   delimiter: string,
 ): string => {
-  const previousSegment = segments[segmentIndex - 1];
+  const previousLiteral = getLiteralValue(segments[segmentIndex - 1]);
 
-  if (!previousSegment || !isLiteralToken(previousSegment) || !previousSegment.value) {
+  if (!previousLiteral) {
     return `(?<${paramName}>${paramPattern})?`;
   }
 
-  const previousLiteral = previousSegment.value;
   const separator = previousLiteral.at(-1) ?? delimiter;
   const precedingLiteral = previousLiteral.slice(0, -1);
 
@@ -199,6 +201,43 @@ const buildOptionalParamPattern = (
 
   return `${escapeRegex(precedingLiteral)}(?:${escapeRegex(separator)}(?<${paramName}>${paramPattern}))?`;
 };
+
+const lineTerminators = '\\n\\r\\u2028\\u2029';
+const lineTerminator = new RegExp(`[${lineTerminators}]`);
+
+const getFollowingPattern = (
+  text: string,
+  escapedText: string,
+  wildcard: boolean,
+  escapedDelimiter: string,
+): string => {
+  const char = `[^${escapedDelimiter}]`;
+  const run = wildcard ? `(?!.)${char}+|` : '';
+
+  if (text === '') {
+    return `${run}${char}`;
+  }
+
+  const end = text.length === 1 ? escapedText : escapeRegex(text.slice(-1));
+  const free = `[^${escapedDelimiter}${wildcard ? lineTerminators : ''}${end}]`;
+
+  if (text.length === 1) {
+    const tail = `${run}${end}`;
+
+    return `${free}+(?:${tail})?|${tail}`;
+  }
+
+  return `${free}*(?:${end}(?<!${escapedText})${free}*)*${wildcard ? `(?:${run}${char})` : char}`;
+};
+
+const sharesCharacter = (text: string, delimiter: string): boolean =>
+  delimiter.split('').some((character) => text.includes(character));
+
+const canTake = (wildcard: boolean, text: string, options: ResolvedMatchOptions): boolean =>
+  !(options.delimiter.length > 1 && options.delimiter.includes('-')) &&
+  !sharesCharacter(text, options.delimiter) &&
+  (options.sensitive || !sharesCharacter(text.toUpperCase(), options.delimiter.toUpperCase())) &&
+  !(wildcard && lineTerminator.test(text));
 
 const buildRegexFromRoute = (
   segments: readonly RouteSegment[],
@@ -209,11 +248,31 @@ const buildRegexFromRoute = (
   const params: CompiledParam[] = [];
   const seenParamNames = new Set<string>();
   const escapedDelimiter = escapeRegex(options.delimiter);
+  let previous: ParameterSegment | undefined;
+  let text = '';
+  let escapedText = '';
 
   for (const [index, segment] of segments.entries()) {
     if (isParameterToken(segment)) {
       const paramName = segment.name;
-      const paramPattern = getParamPattern(segment, options, resolveConstraint);
+      const constraintPattern = getConstraintPattern(segment, options, resolveConstraint);
+      const plain = constraintPattern === undefined;
+      let paramPattern = constraintPattern ?? getDefaultParamPattern(segment, options.delimiter);
+      const popped = segment.optional && Boolean(getLiteralValue(segments[index - 1]));
+
+      if (previous && plain && !segment.wildcard && canTake(previous.wildcard, text, options)) {
+        paramPattern = getFollowingPattern(text, escapedText, previous.wildcard, escapedDelimiter);
+      }
+
+      if (popped && previous && plain) {
+        previous = segment.wildcard ? segment : previous;
+        text = text.slice(0, -1);
+        escapedText = escapeRegex(text);
+      } else {
+        previous = plain && !popped ? segment : undefined;
+        text = '';
+        escapedText = '';
+      }
 
       assertUniqueParamName(paramName, seenParamNames);
 
@@ -242,7 +301,11 @@ const buildRegexFromRoute = (
     }
 
     if (isLiteralToken(segment) && segment.value) {
-      regexParts.push(escapeRegex(segment.value));
+      const escaped = escapeRegex(segment.value);
+
+      regexParts.push(escaped);
+      text += segment.value;
+      escapedText += escaped;
     }
   }
 
