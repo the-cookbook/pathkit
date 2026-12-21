@@ -230,6 +230,25 @@ const getFollowingPattern = (
   return `${free}*(?:${end}(?<!${escapedText})${free}*)*${wildcard ? `(?:${run}${char})` : char}`;
 };
 
+const getWildcardFollowingPattern = (
+  text: string,
+  escapedText: string,
+  wildcard: boolean,
+  escapedDelimiter: string,
+): string => {
+  const rest = wildcard ? '' : `(?:[${escapedDelimiter}].*)?`;
+
+  if (text === '') {
+    return rest;
+  }
+
+  const single = text.length === 1;
+  const end = single ? escapedText : escapeRegex(text.slice(-1));
+  const free = `[^${wildcard ? '' : escapedDelimiter}${lineTerminators}${end}]`;
+
+  return single ? `${free}*${rest}` : `(?:${free}|${end}(?<!${escapedText}))*${rest}`;
+};
+
 const sharesCharacter = (text: string, delimiter: string): boolean =>
   delimiter.split('').some((character) => text.includes(character));
 
@@ -239,40 +258,103 @@ const canTake = (wildcard: boolean, text: string, options: ResolvedMatchOptions)
   (options.sensitive || !sharesCharacter(text.toUpperCase(), options.delimiter.toUpperCase())) &&
   !(wildcard && lineTerminator.test(text));
 
+const compiles = (source: string): boolean => {
+  try {
+    RegExp(source);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const backReference = /\\[1-9k]/;
+
+const containedPatterns = new Map<string, boolean>();
+
+const isContained = (source: string): boolean => {
+  let contained = containedPatterns.get(source);
+
+  if (contained === undefined) {
+    contained = compiles(source);
+    containedPatterns.set(source, contained);
+  }
+
+  return contained;
+};
+
+// Rewriting param patterns keeps every match only when no constraint pattern refers back to a captured
+// value or reaches past its own group, as an open `[` class, an unclosed lookbehind or `a)|(?:b` would,
+// none of which compiles on its own, and no param name holds `>`, which ends a group name and leaves
+// the rest of the name as pattern text.
+const canRewrite = (
+  params: readonly CompiledParam[],
+  patterns: readonly (string | undefined)[],
+): boolean =>
+  params.every((param, index) => {
+    const pattern = patterns[index];
+
+    return (
+      !param.name.includes('>') &&
+      (pattern === undefined || (!backReference.test(pattern) && isContained(pattern)))
+    );
+  });
+
 const buildRegexFromRoute = (
   segments: readonly RouteSegment[],
   options: ResolvedMatchOptions,
   resolveConstraint: ConstraintResolver,
+  resolved?: readonly (string | undefined)[],
 ): CompiledRoute => {
   const regexParts: string[] = [];
   const params: CompiledParam[] = [];
   const seenParamNames = new Set<string>();
   const escapedDelimiter = escapeRegex(options.delimiter);
+  const patterns: (string | undefined)[] = [];
   let previous: ParameterSegment | undefined;
+  let wildcards = false;
+  let rewritten = false;
   let text = '';
   let escapedText = '';
 
   for (const [index, segment] of segments.entries()) {
     if (isParameterToken(segment)) {
       const paramName = segment.name;
-      const constraintPattern = getConstraintPattern(segment, options, resolveConstraint);
+      const constraintPattern = resolved
+        ? resolved[params.length]
+        : getConstraintPattern(segment, options, resolveConstraint);
       const plain = constraintPattern === undefined;
       let paramPattern = constraintPattern ?? getDefaultParamPattern(segment, options.delimiter);
       const popped = segment.optional && Boolean(getLiteralValue(segments[index - 1]));
 
-      if (previous && plain && !segment.wildcard && canTake(previous.wildcard, text, options)) {
-        paramPattern = getFollowingPattern(text, escapedText, previous.wildcard, escapedDelimiter);
+      if (!resolved && previous && plain) {
+        // A wildcard after a wildcard needs only text without line terminators. Past an optional, a
+        // wildcard follows a wildcard only when both params that can precede it are wildcards.
+        const following = !segment.wildcard
+          ? canTake(previous.wildcard, text, options) &&
+            getFollowingPattern(text, escapedText, previous.wildcard, escapedDelimiter)
+          : (wildcards ? !lineTerminator.test(text) : canTake(true, text, options)) &&
+            getWildcardFollowingPattern(text, escapedText, wildcards, escapedDelimiter);
+
+        if (following !== false) {
+          paramPattern = following;
+          rewritten = true;
+        }
       }
 
       if (popped && previous && plain) {
         previous = segment.wildcard ? segment : previous;
+        wildcards &&= segment.wildcard;
         text = text.slice(0, -1);
         escapedText = escapeRegex(text);
       } else {
         previous = plain && !popped ? segment : undefined;
+        wildcards = segment.wildcard;
         text = '';
         escapedText = '';
       }
+
+      patterns.push(constraintPattern);
 
       assertUniqueParamName(paramName, seenParamNames);
 
@@ -309,14 +391,24 @@ const buildRegexFromRoute = (
     }
   }
 
+  if (rewritten && !canRewrite(params, patterns)) {
+    return buildRegexFromRoute(segments, options, resolveConstraint, patterns);
+  }
+
   const routeSource = regexParts.join('');
-  const regexEnding = getRegexEnding(routeSource, escapedDelimiter, options);
+  const source = `^${routeSource}${getRegexEnding(routeSource, escapedDelimiter, options)}`;
   const flags = options.sensitive ? '' : 'i';
 
-  return {
-    pattern: new RegExp(`^${routeSource}${regexEnding}`, flags),
-    params,
-  };
+  if (rewritten) {
+    // A route that fails to compile reports the regex it had before any rewrite.
+    try {
+      return { pattern: new RegExp(source, flags), params };
+    } catch {
+      return buildRegexFromRoute(segments, options, resolveConstraint, patterns);
+    }
+  }
+
+  return { pattern: new RegExp(source, flags), params };
 };
 
 const match = (route: string, options: MatchOptions & ConstraintOptions = {}) => {

@@ -131,8 +131,76 @@ describe('match', () => {
       ['/{*a}{b}', '/xyz', { a: 'xy', b: 'z' }],
       ['/{*a}{b}', '/xy\nz', { a: 'xy', b: '\nz' }],
       ['/{*a}-{b}', '/x-\n-y', { a: 'x', b: '\n-y' }],
+      ['/{*a}-{*b}', '/x-y-z', { a: 'x-y', b: 'z' }],
+      ['/{*a}-{*b}', '/x-y-', { a: 'x-y', b: '' }],
+      ['/{a}-{*b}', '/x-y-z/w', { a: 'x-y', b: 'z/w' }],
+      ['/{a}-{*b}', '/x-y/z-w', { a: 'x', b: 'y/z-w' }],
+      ['/{a}:-{*b}--{*c}', '/x:-:--y', { a: 'x', b: ':', c: 'y' }],
+      ['/{a}xX{*b}', '/pxxqXXr', { a: 'pxxq', b: 'r' }],
+      ['/{a}{*b}', '/xy/z', { a: 'xy', b: '/z' }],
+      ['/{*a}{*b}', '/x/y', { a: 'x/y', b: '' }],
+      ['/{*a}/{*b}', '/x/y/z', { a: 'x/y', b: 'z' }],
+      ['/{*a}/x/{*b}', '/p/x/q/x/r', { a: 'p/x/q', b: 'r' }],
+      ['/{*a}/{*b?}', '/x/y', { a: 'x/y' }],
+      ['/{a}-{*b}-{c}', '/w-x-y/z-v', { a: 'w-x', b: 'y/z', c: 'v' }],
+      ['/{a}/{b?}-{*c}', '/p-q-r/s', { a: 'p-q', c: 'r/s' }],
+      ['/{a}/{b?}-{*c}', '/p/q-r-s', { a: 'p', b: 'q-r', c: 's' }],
+      ['/{*a}/{b?}-{*c}', '/aa/\n-/-', { a: 'aa', b: '\n', c: '/-' }],
+      ['/{a}.{*b?}-{*c}', '/aaa-/-', { a: 'aaa', c: '/-' }],
+      ['/{a}-{*b?}{*c}', '/aaaaa/', { a: 'aaaaa', c: '/' }],
     ])('should split %s on %s as before', (pattern, path, params) => {
       expectSuccess(pattern, path, params);
+    });
+
+    describe('with constraint patterns or names that rewrites could break', () => {
+      const custom = (pattern: string) =>
+        createConstraint({
+          parse: () => undefined,
+          verify: () => undefined,
+          toRegExp: () => pattern,
+        });
+
+      it.each([
+        ['/{a}-{b}/{c:regex(\\k<a>)}', '/k<a>-y-z/k<a>', { a: 'k<a>', b: 'y-z', c: 'k<a>' }],
+        ['/{a}-{b}/{c:regex(\\1)}', '/\u0001-y-z/\u0001', { a: '\u0001', b: 'y-z', c: '\u0001' }],
+        ['/{x}-{a>b}', '/q-b>1-2', { x: 'q' }],
+        ['/{a>x|}-{b}', '/x-1-2', { b: '1-2' }],
+      ])('should split %s on %s as before', (pattern, path, params) => {
+        expectSuccess(pattern, path, params);
+      });
+
+      it('should keep the matches when a constraint pattern reaches past its group', () => {
+        const constraints = {
+          open: custom('['),
+          behind: custom('.*)(?<=(?:'),
+          close: custom(')'),
+          escape: custom('a)|(?:b'),
+        };
+
+        expect(match('/{c:open}/{a}-{b}', { constraints })('/a-x-y')).toStrictEqual({
+          match: true,
+          path: '/a-x-y',
+          params: { c: 'a', a: undefined, b: 'x-y' },
+        });
+        expect(match('/{c:behind}{a}-{b}{d:close}', { constraints })('/k-l-m')).toStrictEqual({
+          match: true,
+          path: '/k-l-m',
+          params: { c: 'k-l-m', a: 'k', b: 'l-m', d: '' },
+        });
+        expect(
+          match('/{a}/{b:escape?}]{c}/{d?}.min.', { constraints })('/b../a]-a.min.'),
+        ).toStrictEqual({
+          match: true,
+          path: '/b../a]-a.min.',
+          params: { a: 'b..', b: 'a', c: '-a', d: undefined },
+        });
+      });
+
+      it('should report the regex a failing route had before', () => {
+        expect(() => match('/{a}-{b}/{c:regex((?<b>x))}')).toThrow(
+          '/^/(?<a>[^/]+)-(?<b>[^/]+)/(?<c>(?<b>x))/?$/i',
+        );
+      });
     });
 
     it('should split as before with other delimiters', () => {
@@ -153,6 +221,8 @@ describe('match', () => {
       ['/v{a?}-{b}', '/v-y'],
       ['/{a:minlength(2)}-{b}', '/x-y'],
       ['/{*a}.{ext}', '/x/y.'],
+      ['/{*a}-{*b}', '/x-y\n-z'],
+      ['/{a}-\n{*b}', '/x-\nabx\n-'],
     ])('should not match %s on %s', (pattern, path) => {
       expectFailure(pattern, path);
     });
@@ -184,6 +254,16 @@ describe('match', () => {
       ['/{*a}-{b}-{c}', `/a${'-a'.repeat(1000)}/a`],
       ['/{*a}-{b}', `/${'-a'.repeat(10000)}\n/x/y`],
       ['::{a}-{b}-{c}', `::${'-a'.repeat(1000)}::a::a`, { delimiter: '::', trailing: false }],
+      ['/{*a}-{*b}', `/${'a-'.repeat(8000)}a\n`],
+      ['/{*a}-x-{*b}', `/${'1-x-'.repeat(6000)}1\n`],
+      ['/{a}-{*b}', `/${'a-'.repeat(8000)}a\n`],
+      ['/{a}{*b}/x', `/${'a'.repeat(16000)}\n`],
+      ['/{*a}{*b}', `/${'a'.repeat(16000)}\n`],
+      ['/{*a}/{*b}', `/${'a/'.repeat(8000)}a\n`],
+      ['/{*a}/x/{*b}', `/${'x/'.repeat(8000)}x\n`],
+      ['/{*a}/{*b?}', `/${'a/'.repeat(8000)}a\n`],
+      ['/{a}/{b?}-{*c}', `/a${'-a'.repeat(8000)}\n`],
+      ['::{a}-{*b}', `::${'a-'.repeat(8000)}a\n`, { delimiter: '::', trailing: false }],
     ])(
       'should reject a crafted path for %s in linear time',
       (pattern, path, options?: MatchOptions) => {
