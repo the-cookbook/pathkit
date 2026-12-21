@@ -219,6 +219,13 @@ describe('match', () => {
       expect(() => match('/{a?}-{b}/{c:regex((?<b>x))}')).toThrow('Duplicate capture group name');
     });
 
+    it.each([
+      ['/{a}-{b}/{c:regex((?<b>x))}', '/^/(?<a>[^/]+)-(?<b>[^/]+)/(?<c>(?<b>x))/?$/i'],
+      ['/{a}-{*b}/{c:regex((?<a>x))}', '/^/(?<a>[^/]+)-(?<b>.*)/(?<c>(?<a>x))/?$/i'],
+    ])('should report the regex %s had before when it fails to compile', (pattern, source) => {
+      expect(() => match(pattern)).toThrow(source);
+    });
+
     it('should keep the split after a constraint pattern that closes its own group', () => {
       const escape = createConstraint({
         parse: () => undefined,

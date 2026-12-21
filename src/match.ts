@@ -427,13 +427,14 @@ const buildRouteSource = (
   escapedDelimiter: string,
   capture: Capture,
   reads?: CompiledParam[],
+  rewrite = true,
 ): string => {
   const { delimiter } = options;
   const regexParts: string[] = [];
   let position = 0;
   let previous: ParameterSegment | undefined;
   let branch: Branch | undefined;
-  let rewritable: boolean | undefined;
+  let rewritable = rewrite ? undefined : false;
   let text = '';
   let escapedText = '';
 
@@ -533,6 +534,28 @@ const buildRouteSource = (
   return regexParts.join('');
 };
 
+const buildRegexSource = (
+  segments: readonly RouteSegment[],
+  params: readonly CompiledParam[],
+  options: ResolvedMatchOptions,
+  escapedDelimiter: string,
+  capture: Capture,
+  reads: CompiledParam[] | undefined,
+  rewrite: boolean,
+): string => {
+  const routeSource = buildRouteSource(
+    segments,
+    params,
+    options,
+    escapedDelimiter,
+    capture,
+    reads,
+    rewrite,
+  );
+
+  return `^${routeSource}${getRegexEnding(routeSource, escapedDelimiter, options)}`;
+};
+
 const buildPattern = (
   segments: readonly RouteSegment[],
   params: readonly CompiledParam[],
@@ -541,10 +564,24 @@ const buildPattern = (
   capture: Capture,
   reads?: CompiledParam[],
 ): RegExp => {
-  const routeSource = buildRouteSource(segments, params, options, escapedDelimiter, capture, reads);
-  const regexEnding = getRegexEnding(routeSource, escapedDelimiter, options);
+  const flags = options.sensitive ? '' : 'i';
 
-  return new RegExp(`^${routeSource}${regexEnding}`, options.sensitive ? '' : 'i');
+  try {
+    return new RegExp(
+      buildRegexSource(segments, params, options, escapedDelimiter, capture, reads, true),
+      flags,
+    );
+  } catch {
+    // A route that fails to compile reports the regex it had before any rewrite.
+    if (reads) {
+      reads.length = 0;
+    }
+
+    return new RegExp(
+      buildRegexSource(segments, params, options, escapedDelimiter, capture, reads, false),
+      flags,
+    );
+  }
 };
 
 const compileRoute = (
