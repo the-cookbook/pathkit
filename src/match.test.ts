@@ -10,6 +10,16 @@ import {
 
 type MatchOptions = NonNullable<Parameters<typeof match>[1]>;
 
+const duplicateNames = (() => {
+  try {
+    RegExp('(?<a>x)|(?<a>y)');
+
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
 type ExpectedParams = Record<string, string | string[] | undefined>;
 
 type ExpectedMatch =
@@ -153,8 +163,63 @@ describe('match', () => {
       ['/{a:int?}-{b}', '/12-x-y', { a: '12', b: 'x-y' }],
       ['/{a?}-{b}/{c:regex((x|y))}', '/p-q-r/x', { a: 'p-q', b: 'r', c: 'x' }],
       ['/{a?}-{b}/{c:regex((x|y))}', '-q-r/y', { b: 'q-r', c: 'y' }],
+      [
+        '/{a?}-{b}/{id:uuid}',
+        '/p-q-r/123e4567-e89b-12d3-a456-426614174000',
+        { a: 'p-q', b: 'r', id: '123e4567-e89b-12d3-a456-426614174000' },
+      ],
+      [
+        '/{a?}-{b}/{id:uuid}',
+        '-q-r/123e4567-e89b-12d3-a456-426614174000',
+        { b: 'q-r', id: '123e4567-e89b-12d3-a456-426614174000' },
+      ],
+      [
+        '/{a?}-{b?}-{c}/{id:uuid}',
+        '--y-z/123e4567-e89b-12d3-a456-426614174000',
+        { b: '-y', c: 'z', id: '123e4567-e89b-12d3-a456-426614174000' },
+      ],
+      ['/{a?}-{b}/{id:hex}', '/p-q-r/ff', { a: 'p-q', b: 'r', id: 'ff' }],
+      ['/{a?}-{b}/{id:hex}', '-q-r/ff', { b: 'q-r', id: 'ff' }],
+      ['/{a?}-{b}/{c:regex(\\k<b>)}', '/p-k<b>/k<b>', { a: 'p', b: 'k<b>', c: 'k<b>' }],
+      ['/{a?}-{b}/{c:regex(\\k<b>)}', '-k<b>/k<b>', { b: 'k<b>', c: 'k<b>' }],
     ])('should split %s on %s as before', (pattern, path, params) => {
       expectSuccess(pattern, path, params);
+    });
+
+    it('should still reject a constraint group named after a param', () => {
+      expect(() => match('/{a?}-{b}/{c:regex((?<b>x))}')).toThrow('Duplicate capture group name');
+    });
+
+    it('should keep the split after a constraint pattern that opens a class', () => {
+      const open = createConstraint({
+        parse: () => undefined,
+        verify: () => undefined,
+        toRegExp: () => '[',
+      });
+
+      expect(match('/{c:open}/{a}-{b}', { constraints: { open } })('/a-x-y')).toStrictEqual({
+        match: true,
+        path: '/a-x-y',
+        params: { c: 'a', b: 'x-y' },
+      });
+    });
+
+    it('should keep the split when a constraint pattern refers back to a param', () => {
+      expectSuccess('/{a}-{b}/{c:regex(\\k<a>)}', '/k<a>-y-z/k<a>', {
+        a: 'k<a>',
+        b: 'y-z',
+        c: 'k<a>',
+      });
+      expectSuccess('/{a}-{b}/{c:regex(\\1)}', '/\u0001-y-z/\u0001', {
+        a: '\u0001',
+        b: 'y-z',
+        c: '\u0001',
+      });
+      expectSuccess('/{a?}-{b}/{c:regex(\\k<a>)}', '/k<a>-y-z/k<a>', {
+        a: 'k<a>',
+        b: 'y-z',
+        c: 'k<a>',
+      });
     });
 
     it('should keep the group numbers that constraint patterns refer to', () => {
@@ -166,6 +231,16 @@ describe('match', () => {
       });
       expectSuccess('/{a?}-{b}/{c:regex(\\4)}', '/p-q/\u0004', { a: 'p', b: 'q', c: '\u0004' });
       expectSuccess('/{a?}-{b}/{c:regex(\\4)}', '-q/\u0004', { b: 'q', c: '\u0004' });
+      expectSuccess('/{a?}-{b}/{c}/{d}/{e}/{f}/{g}/{h}/{i:regex(\\10)}', '-q/c/d/e/f/g/h/\b', {
+        b: 'q',
+        c: 'c',
+        d: 'd',
+        e: 'e',
+        f: 'f',
+        g: 'g',
+        h: 'h',
+        i: '\b',
+      });
     });
 
     it('should split as before with other delimiters', () => {
@@ -236,6 +311,22 @@ describe('match', () => {
         expect(performance.now() - start).toBeLessThan(100);
       },
     );
+
+    describe.runIf(duplicateNames)('with named groups', () => {
+      it.each([
+        ['/{a?}-{b}/{id:uuid}', `/a${'-a'.repeat(8000)}/a`],
+        ['/{a?}-{b?}-{c}/{id:uuid}', `/a${'-a'.repeat(8000)}/a`],
+        ['/x/{a?}.{b}/{id:uuid}', `/x/a${'.a'.repeat(8000)}/a`],
+        ['/{a?}-{b}/{id:hex}', `/a${'-a'.repeat(8000)}/z`],
+        ['/{a?}-{b}/{c:regex((x|y))}', `/a${'-a'.repeat(8000)}/z`],
+      ])('should reject a crafted path for %s in linear time', (pattern, path) => {
+        const resolve = match(pattern);
+        const start = performance.now();
+
+        expect(resolve(path)).toEqual({ match: false, params: null });
+        expect(performance.now() - start).toBeLessThan(100);
+      });
+    });
 
     it('should match a crafted path in linear time', () => {
       const path = `/p-q-r.s${'-'.repeat(2000)}`;

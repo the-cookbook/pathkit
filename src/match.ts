@@ -294,23 +294,33 @@ const canTake = (wildcard: boolean, text: string, options: ResolvedMatchOptions)
   (options.sensitive || !sharesCharacter(text.toUpperCase(), options.delimiter.toUpperCase())) &&
   !(wildcard && lineTerminator.test(text));
 
-const backReference = /\\[1-9]/;
+const compiles = (source: string): boolean => {
+  try {
+    RegExp(source);
 
-const hasBackReference = (source: string): boolean => backReference.test(source);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
-const someConstraintPattern = (
-  params: readonly CompiledParam[],
-  test: (source: string) => boolean,
-): boolean => {
+// Duplicate named groups are ES2025: Node 20 and 22 reject them, so named-group routes do not branch there.
+const duplicateNames = compiles('(?<a>x)|(?<a>y)');
+
+const backReference = /\\[1-9k]/;
+
+// Rewriting param patterns keeps every match only when no constraint pattern refers back to a captured
+// value and, with named groups, none leaves a `[` class open to take in the text after it.
+const canRewrite = (params: readonly CompiledParam[], named: boolean): boolean => {
   for (let i = 0; i < params.length; i++) {
     const { plain, source } = params[i]!;
 
-    if (!plain && test(source)) {
-      return true;
+    if (!plain && (backReference.test(source) || (named && !compiles(`(?:${source})`)))) {
+      return false;
     }
   }
 
-  return false;
+  return true;
 };
 
 interface Branch {
@@ -352,6 +362,7 @@ const buildRouteSource = (
   let position = 0;
   let previous: ParameterSegment | undefined;
   let branch: Branch | undefined;
+  let rewritable: boolean | undefined;
   let text = '';
   let escapedText = '';
 
@@ -362,7 +373,11 @@ const buildRouteSource = (
       const param = params[position]!;
       const anchor = previous ?? branch;
       const restricted =
-        anchor && param.plain && !segment.wildcard && canTake(anchor.wildcard, text, options)
+        anchor &&
+        param.plain &&
+        !segment.wildcard &&
+        canTake(anchor.wildcard, text, options) &&
+        (rewritable ??= canRewrite(params, capture === 'named'))
           ? getFollowingPattern(text, escapedText, anchor.wildcard, delimiter, escapedDelimiter)
           : undefined;
       const before = segments[index - 1];
@@ -383,7 +398,7 @@ const buildRouteSource = (
         regexParts.pop();
         regexParts.push(`${prefix}(?:${head})?`);
         next =
-          param.plain && capture !== 'named' && !someConstraintPattern(params, hasBackReference)
+          param.plain && (capture !== 'named' || duplicateNames)
             ? { start: regexParts.length - 1, prefix, head, wildcard: segment.wildcard }
             : undefined;
       } else {
