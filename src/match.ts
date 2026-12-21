@@ -323,7 +323,6 @@ const getRestrictedPattern = (
   param: CompiledParam,
   anchor: ParameterSegment | undefined,
   text: string,
-  escapedText: string,
   options: ResolvedMatchOptions,
   escapedDelimiter: string,
 ): string | undefined => {
@@ -335,7 +334,7 @@ const getRestrictedPattern = (
 
   if (!param.segment.wildcard) {
     return canTake(anchor.wildcard, text, options)
-      ? getFollowingPattern(text, escapedText, anchor.wildcard, delimiter, escapedDelimiter)
+      ? getFollowingPattern(text, escapeRegex(text), anchor.wildcard, delimiter, escapedDelimiter)
       : undefined;
   }
 
@@ -344,7 +343,13 @@ const getRestrictedPattern = (
       ? !lineTerminator.test(text)
       : delimiter.length === 1 && canTake(true, text, options)
   )
-    ? getWildcardFollowingPattern(text, escapedText, anchor.wildcard, delimiter, escapedDelimiter)
+    ? getWildcardFollowingPattern(
+        text,
+        escapeRegex(text),
+        anchor.wildcard,
+        delimiter,
+        escapedDelimiter,
+      )
     : undefined;
 };
 
@@ -392,14 +397,14 @@ const canRewrite = (params: readonly CompiledParam[]): boolean => {
   return true;
 };
 
-interface Branch {
-  start: number;
+interface Optional {
+  param: CompiledParam;
   prefix: string;
-  head: string;
-  anchor: ParameterSegment | undefined;
-  offset: number;
-  escapedOffset: number;
 }
+
+// Branching every optional of a run doubles the regex each time, so a longer run branches only at its
+// last optional.
+const maxBranchedOptionals = 4;
 
 const toGroup = (
   param: CompiledParam,
@@ -433,10 +438,93 @@ const buildRouteSource = (
   const regexParts: string[] = [];
   let position = 0;
   let previous: ParameterSegment | undefined;
-  let branch: Branch | undefined;
   let rewritable = rewrite ? undefined : false;
   let text = '';
-  let escapedText = '';
+  let run: Optional[] | undefined;
+  let runAnchor: ParameterSegment | undefined;
+  let runText = '';
+  const canBranch = capture !== 'named' || duplicateNames;
+
+  const restrict = (
+    param: CompiledParam,
+    anchor: ParameterSegment | undefined,
+    after: string,
+  ): string | undefined => {
+    const pattern = getRestrictedPattern(param, anchor, after, options, escapedDelimiter);
+
+    if (pattern === undefined) {
+      return undefined;
+    }
+
+    rewritable ??= canRewrite(params);
+
+    return rewritable ? pattern : undefined;
+  };
+
+  const toPart = (
+    param: CompiledParam,
+    anchor: ParameterSegment | undefined,
+    after: string,
+    groupReads: CompiledParam[] | undefined,
+  ): string => {
+    const group = toGroup(
+      param,
+      restrict(param, anchor, after) ?? param.source,
+      capture,
+      groupReads,
+    );
+
+    return param.segment.optional ? `${group}?` : group;
+  };
+
+  // With an optional present, the params after it follow it; with it absent, they follow the anchor
+  // before it. Each case gets its own patterns unless both give the same ones. Without a branch, the
+  // params after it keep a restriction only when both cases agree on it.
+  const buildRun = (
+    index: number,
+    anchor: ParameterSegment | undefined,
+    before: string,
+    last: CompiledParam | undefined,
+    tail: string,
+    runReads: CompiledParam[] | undefined,
+  ): string => {
+    if (index === run!.length) {
+      return `${escapeRegex(tail)}${last ? toPart(last, anchor, before + tail, runReads) : ''}`;
+    }
+
+    const { param, prefix } = run![index]!;
+    const head = `${escapedDelimiter}${toGroup(param, restrict(param, anchor, before + prefix + delimiter) ?? param.source, capture, runReads)}`;
+    const present = param.plain ? param.segment : undefined;
+    const absent = before + prefix;
+    const same =
+      present === undefined
+        ? anchor === undefined
+        : anchor?.wildcard === present.wildcard && absent === '';
+
+    if (same || !canBranch || (run!.length > maxBranchedOptionals && index < run!.length - 1)) {
+      return `${escapeRegex(prefix)}(?:${head})?${buildRun(index + 1, same ? present : undefined, '', last, tail, runReads)}`;
+    }
+
+    const presentReads: CompiledParam[] = [];
+    const absentReads: CompiledParam[] = [];
+    const ifPresent = buildRun(index + 1, present, '', last, tail, presentReads);
+    const ifAbsent = buildRun(index + 1, anchor, absent, last, tail, absentReads);
+
+    runReads?.push(...presentReads);
+
+    if (ifPresent === ifAbsent) {
+      return `${escapeRegex(prefix)}(?:${head})?${ifPresent}`;
+    }
+
+    runReads?.push(...absentReads);
+
+    return `${escapeRegex(prefix)}(?:${head}${ifPresent}|${ifAbsent})`;
+  };
+
+  const closeRun = (last: CompiledParam | undefined, tail: string): void => {
+    regexParts.push(buildRun(0, runAnchor, runText, last, tail, reads));
+    run = undefined;
+  };
 
   for (let index = 0; index < segments.length; index++) {
     const segment = segments[index]!;
@@ -444,91 +532,45 @@ const buildRouteSource = (
     if (isParameterToken(segment)) {
       const param = params[position]!;
       const before = segments[index - 1];
-      const popped = segment.optional && endsWithDelimiter(before, delimiter);
-      let absent = getRestrictedPattern(
-        param,
-        previous,
-        text,
-        escapedText,
-        options,
-        escapedDelimiter,
-      );
-      let present =
-        branch &&
-        getRestrictedPattern(
-          param,
-          branch.anchor,
-          text.slice(branch.offset),
-          escapedText.slice(branch.escapedOffset),
-          options,
-          escapedDelimiter,
-        );
-
-      if ((absent ?? present) !== undefined && !(rewritable ??= canRewrite(params))) {
-        absent = present = undefined;
-      }
-
-      const restricted = absent === present || !branch ? absent : undefined;
-
-      if (branch && absent !== present && !popped && (capture !== 'named' || duplicateNames)) {
-        const suffix = segment.optional ? '?' : '';
-        const tail = escapedText.slice(branch.escapedOffset);
-
-        regexParts.length = branch.start;
-        regexParts.push(
-          `${branch.prefix}(?:${branch.head}${tail}${toGroup(param, present ?? param.source, capture, reads)}${suffix}|${tail}${toGroup(param, absent ?? param.source, capture, reads)}${suffix})`,
-        );
-      } else if (popped) {
-        const prefix = escapeRegex(before.value.slice(0, -delimiter.length));
-        const head = `${escapedDelimiter}${toGroup(param, restricted ?? param.source, capture, reads)}`;
-        // With the optional absent, the next param follows the anchor before it. After another optional,
-        // that anchor is known only when both of its cases give the same anchor and text.
-        const carried =
-          !branch ||
-          (branch.offset === 0 &&
-            branch.anchor !== undefined &&
-            branch.anchor.wildcard === previous?.wildcard)
-            ? previous
-            : undefined;
-
-        regexParts.pop();
-        regexParts.push(`${prefix}(?:${head})?`);
-        previous = carried;
-        text = carried ? text.slice(0, -delimiter.length) : '';
-        escapedText = carried ? escapedText.slice(0, -escapedDelimiter.length) : '';
-        branch = {
-          start: regexParts.length - 1,
-          prefix,
-          head,
-          anchor: param.plain ? segment : undefined,
-          offset: text.length,
-          escapedOffset: escapedText.length,
-        };
-      } else {
-        const group = toGroup(param, restricted ?? param.source, capture, reads);
-
-        regexParts.push(segment.optional ? `${group}?` : group);
-      }
 
       position += 1;
 
-      if (!popped) {
-        previous = param.plain ? segment : undefined;
-        branch = undefined;
+      if (segment.optional && endsWithDelimiter(before, delimiter)) {
+        if (run) {
+          run.push({ param, prefix: text.slice(0, -delimiter.length) });
+        } else {
+          regexParts.pop();
+          runAnchor = previous;
+          runText = text.slice(0, text.length - before.value.length);
+          run = [{ param, prefix: before.value.slice(0, -delimiter.length) }];
+        }
+
         text = '';
-        escapedText = '';
+        continue;
       }
 
+      if (run) {
+        closeRun(param, text);
+      } else {
+        regexParts.push(toPart(param, previous, text, reads));
+      }
+
+      previous = param.plain ? segment : undefined;
+      text = '';
       continue;
     }
 
     if (isLiteralToken(segment) && segment.value) {
-      const escaped = escapeRegex(segment.value);
+      if (!run) {
+        regexParts.push(escapeRegex(segment.value));
+      }
 
-      regexParts.push(escaped);
       text += segment.value;
-      escapedText += escaped;
     }
+  }
+
+  if (run) {
+    closeRun(undefined, text);
   }
 
   return regexParts.join('');

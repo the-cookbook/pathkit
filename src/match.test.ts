@@ -211,6 +211,25 @@ describe('match', () => {
       ['/{a}/{b?}-{*c}', '/p/q-r-s', { a: 'p', b: 'q-r', c: 's' }],
       ['/{a}/{*b?}/{c?}-{d}', '/aa/-\n-a', { a: 'aa', b: '', d: '\n-a' }],
       ['/{a}/{b:int?}/{c?}-{d}', '/aa/1--a', { a: 'aa', b: '1', d: '-a' }],
+      ['/{a}x/{b?}/{c?}-{d}', '/1x/b-c-d', { a: '1', b: 'b-c', d: 'd' }],
+      ['/{a}x/{b?}/{c?}-{d}', '/1x-y-z', { a: '1', d: 'y-z' }],
+      ['/{a}x/{b?}/{c?}-{d}', '/1x/b/c-d-e', { a: '1', b: 'b', c: 'c-d', d: 'e' }],
+      ['/{a}x/{b?}/{c?}-{d}', '/ax-x/x-x', { a: 'ax-', b: 'x', d: 'x' }],
+      ['/{a}/{b:int?}/{c?}-{d}', '/a/1-x-y', { a: 'a', b: '1', d: 'x-y' }],
+      ['/{a}/{b:int?}/{c?}-{d}', '/a-1/2-3', { a: 'a-1', b: '2', d: '3' }],
+      ['/{a}/{b:int?}/{c?}-{d}', '/a/1/c-d-e', { a: 'a', b: '1', c: 'c-d', d: 'e' }],
+      ['/{*a}/{b?}/{c?}-{d}', '/a/b-c-d', { a: 'a/b-c', d: 'd' }],
+      ['/{*a}/{b?}/{c?}-{d}', '/a-b/c-d', { a: 'a-b/c', d: 'd' }],
+      ['/{a}/{*b?}/{c?}-{d}', '/a/b-c/d-e', { a: 'a', b: 'b-c/d', d: 'e' }],
+      ['/{a}/{*b?}/{c?}-{d}', '/a-b-c', { a: 'a-b', d: 'c' }],
+      ['/{a}/{b?}x/{c?}/{d?}-{e}', '/a/bx-c-d', { a: 'a', b: 'b', e: 'c-d' }],
+      ['/{a}/{b?}x/{c?}/{d?}-{e}', '/ax/c/d-e-f', { a: 'a', c: 'c', d: 'd-e', e: 'f' }],
+      ['/{a}/{b?}/{c:int?}/{d?}-{e}', '/a/b/1-x-y', { a: 'a', b: 'b', c: '1', e: 'x-y' }],
+      ['/{a?}/{b?}Ab{c}', '/aAbcAbd', { a: 'aAbc', c: 'd' }],
+      ['/{a?}/{b?}Ab{c}', '/a/bAbcAbd', { a: 'a', b: 'bAbc', c: 'd' }],
+      ['/{a?}/{b?}Ab{c}', '/AbcAbd', { a: 'Abc', c: 'd' }],
+      ['/{a}x/{b?}/{c?}-{d}/{é}', '/1x-y-z/q', { a: '1', d: 'y-z', é: 'q' }],
+      ['/{*a}-/{*b?}', '/x-/y/z', { a: 'x', b: 'y/z' }],
     ])('should split %s on %s as before', (pattern, path, params) => {
       expectSuccess(pattern, path, params);
     });
@@ -417,6 +436,16 @@ describe('match', () => {
       ['/{*a}/{b?}-{c}', `/a${'-a'.repeat(8000)}/a/a`],
       ['/{a}/{b?}-{*c}', `/a${'-a'.repeat(8000)}\n`],
       ['/{a}/{b?}-{c}/{id:uuid}', `/a${'-a'.repeat(8000)}/a/a`],
+      ['/{a}x/{b?}/{c?}-{d}', `/1x/${'x-'.repeat(8000)}x/a`],
+      ['/{a}/{*b?}/{c?}-{d}', `/${'x-'.repeat(8000)}x-/a`],
+      ['/{a}/{b:int?}/{c?}-{d}', `/${'1-'.repeat(8000)}1/a`],
+      ['/{*a}/{b?}/{c?}-{d}', `/a/a/${'a-'.repeat(8000)}a/a`],
+      ['/{a}/{b?}/{c:int?}/{d?}-{e}', `/a/${'x-'.repeat(8000)}x-/a`],
+      ['/{a}/{b?}/{*c?}/{d?}-{e}', `/a/a/a/${'x-'.repeat(8000)}x/a`],
+      ['/{a}/{b?}x/{c?}/{d?}-{e}', `/1x/${'x-'.repeat(8000)}x/a`],
+      ['/{a}/{*b?}/{c?}/{d?}-{e}', `/1/${'1-'.repeat(8000)}1/a`],
+      ['/{a}/{b:int?}/{c?}/{d?}-{e}', `/${'x-'.repeat(8000)}x-/a`],
+      ['/{a}-{b}/{c}x/{d?}-{e}/{é}', `/${'a-'.repeat(8000)}a/a`],
     ])(
       'should reject a crafted path for %s in linear time',
       (pattern, path, options?: MatchOptions) => {
@@ -436,6 +465,9 @@ describe('match', () => {
         ['/{a?}-{b}/{id:hex}', `/a${'-a'.repeat(8000)}/z`],
         ['/{a?}-{b}/{c:regex((x|y))}', `/a${'-a'.repeat(8000)}/z`],
         ['/{a}/{b:uuid?}-{c}', `/a${'-a'.repeat(8000)}/a`],
+        ['/{a}x/{b?}/{c?}-{d}/{id:uuid}', `/1x/${'x-'.repeat(8000)}x/a`],
+        ['/{a}/{b:int?}/{c?}-{d}/{id:uuid}', `/${'1-'.repeat(8000)}1/a`],
+        ['/{*a}/{b?}/{c?}-{d}/{id:uuid}', `/a/a/${'a-'.repeat(8000)}a/a`],
       ])('should reject a crafted path for %s in linear time', (pattern, path) => {
         const resolve = match(pattern);
         const start = performance.now();
@@ -443,6 +475,19 @@ describe('match', () => {
         expect(resolve(path)).toEqual({ match: false, params: null });
         expect(performance.now() - start).toBeLessThan(100);
       });
+    });
+
+    it('should build a long run of optional params quickly', () => {
+      const names = 'bcdefghijklmnopq'.split('');
+      const start = performance.now();
+      const resolve = match(`/{a}${names.map((name) => `x/{${name}?}`).join('')}-{z}`);
+
+      expect(resolve(`/a${'x'.repeat(16)}-y`)).toEqual({
+        match: true,
+        path: `/a${'x'.repeat(16)}-y`,
+        params: { a: 'a', z: 'y' },
+      });
+      expect(performance.now() - start).toBeLessThan(50);
     });
 
     it('should match a crafted path in linear time', () => {
@@ -486,6 +531,10 @@ describe('match', () => {
       ['/{a}x/{b?}-{c}', /^\/([^/]+)x(?:\/([^/]+))?-([^/]+)\/?$/i],
       ['/{a}/{b:int?}-{c}', /^\/([^/]+)(?:\/(-?\d+))?-([^/]+)\/?$/i],
       ['/{a}/{b?}/{c?}-{d}', /^\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?-([^/]+)\/?$/i],
+      ['/{a}x/{b?}/{c?}-{d}', /^\/([^/]+)x(?:\/([^/]+))?(?:\/([^/]+))?-([^/]+)\/?$/i],
+      ['/{a}/{*b?}/{c?}-{d}', /^\/([^/]+)(?:\/(.*))?(?:\/([^/]+))?-([^/]+)\/?$/i],
+      ['/{a}/{b:int?}/{c?}-{d}', /^\/([^/]+)(?:\/(-?\d+))?(?:\/([^/]+))?-([^/]+)\/?$/i],
+      ['/{*a}/{b?}/{c?}-{d}', /^\/(.*)(?:\/([^/]+))?(?:\/([^/]+))?-([^/]+)\/?$/i],
       [
         '::{a}:{b}-{c}',
         /^::((?:(?!::)[^])+):((?:(?!::)[^])+)-((?:(?!::)[^])+)(?:::)?$/i,
