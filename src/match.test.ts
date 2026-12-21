@@ -263,6 +263,7 @@ describe('match', () => {
       ['/{*a}/x/{*b}', `/${'x/'.repeat(8000)}x\n`],
       ['/{*a}/{*b?}', `/${'a/'.repeat(8000)}a\n`],
       ['/{a}/{b?}-{*c}', `/a${'-a'.repeat(8000)}\n`],
+      ['/{a}aa{b?}a{c?}X{d}Ab', `/${'aaX'.repeat(1000)}!`],
       ['::{a}-{*b}', `::${'a-'.repeat(8000)}a\n`, { delimiter: '::', trailing: false }],
     ])(
       'should reject a crafted path for %s in linear time',
