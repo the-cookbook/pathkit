@@ -1,6 +1,6 @@
 {
   "name": "@cookbook/pathkit",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "One route definition, typed params, runtime validation: build and match URL paths in TypeScript with zero dependencies.",
   "type": "module",
   "license": "MIT",
