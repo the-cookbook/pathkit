@@ -1,5 +1,15 @@
 # @cookbook/pathkit
 
+## 2.0.2
+
+### Patch Changes
+
+- 1334d35: A route whose regex fails to compile, such as one where a constraint pattern names a group after a param, reports the same error as in 2.0.0 again. 2.0.1 showed its rewritten regex in the message.
+- 1ece93d: `match()` returns the same matches as 2.0.0 again on routes with several params in one segment when a constraint pattern refers back to a param, as in `/{a}-{b}/{c:regex(\k<a>)}`, when a custom constraint pattern reaches past its own group (an open `[` class or an unclosed lookbehind), or when a param name holds `>`. On such a route, 2.0.1 could reject a path that 2.0.0 matched, match one it rejected, return different params, or fail to build a matcher that 2.0.0 built.
+- a266ea8: `match()` runs in linear time on more routes with two to four optional segments in a row before another param, such as `/{*a}/{b?}/{c?}-{d}`, `/{a}/{b:int?}/{c?}-{d}`, `/{a}x/{b?}/{c?}-{d}` or `/{a?}/{b?}-{c}`. On such a route, a crafted path could take quadratic time to match. A longer run can still take quadratic time, and so can these routes when they also need named groups on Node.js 20 and 22. Matches and params are unchanged.
+- ded42f7: `match()` runs in linear time on routes that start a segment with an optional param followed by text and another param, such as `/{a?}-{b}`, `/{a?}-{b?}-{c}` or `/x/{a?}.{b}`. On such a route, a crafted path could still take quadratic time to match. When the route also needs named groups, as with a `uuid` or `hex` constraint (`/{a?}-{b}/{id:uuid}`), this needs a runtime with duplicate named groups, such as Node.js 24; on Node.js 20 and 22 those routes keep their 2.0.1 timing. Matches and params are unchanged.
+- 96d0a92: `match()` runs in linear time on more routes with several params: a wildcard after another param in the same segment or the next one, such as `/{a}-{*b}`, `/{*a}.{*b}` or `/{*a}/{*b}`, and an optional segment between two params, such as `/{a}/{b?}-{c}` or `/{a}/{b:int?}-{c}`. On such a route, a crafted path could take quadratic time to match. A wildcard after a param keeps its timing when the delimiter has several characters. When the optional segment is a wildcard, has a constraint or has text before its delimiter, as in `/{a}x/{b?}-{c}`, and the route also needs named groups, as with a `uuid` constraint, Node.js 20 and 22 keep the previous timing. Matches and params are unchanged.
+
 ## 2.0.1
 
 ### Patch Changes
