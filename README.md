@@ -32,6 +32,8 @@ matchPath('/users/42/admin'); // { match: true, path: '/users/42/admin', params:
 matchPath('/users/abc/admin'); // { match: false, params: null }
 ```
 
+Try it in your browser: [pathkit playground](https://the-cookbook.github.io/pathkit/).
+
 **Why pathkit**
 
 - **Constraints live in the route.** `{id:int}`, `{id:uuid}`, `{page:range(1,100)}`, `{slug:regex([a-z0-9-]+)}` and your own. `path-to-regexp` dropped inline patterns such as `/:id(\d+)` in version 8; pathkit keeps them, with types.
