@@ -4,7 +4,14 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'examples/**', 'playground/**', 'coverage/**', 'node_modules/**'],
+    ignores: [
+      'dist/**',
+      'examples/**',
+      'e2e/**',
+      'playground/**',
+      'coverage/**',
+      'node_modules/**',
+    ],
   },
 
   js.configs.recommended,

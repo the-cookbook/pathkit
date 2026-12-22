@@ -11,6 +11,7 @@
     "dist",
     "coverage",
     "examples",
+    "e2e",
     "playground",
     "node_modules"
   ]

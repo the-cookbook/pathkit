@@ -1,6 +1,7 @@
 # Source
 src
 examples
+e2e
 playground
 coverage
 .vscode

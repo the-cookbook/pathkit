@@ -556,4 +556,4 @@ void listTypeErrors;
 
 resetConstraints();
 
-console.log('Playground checks passed');
+console.log('E2E checks passed');

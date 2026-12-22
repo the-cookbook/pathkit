@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pathkit playground</title>
+    <meta
+      name="description"
+      content="Try pathkit in the browser: write a route pattern, see its params and constraints, match paths and build paths."
+    />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+  </head>
+  <body>
+    <header class="masthead">
+      <a class="brand" href="https://github.com/the-cookbook/pathkit">
+        <img src="./pathfox.png" alt="" width="44" height="44" />
+        <span class="brand-name">pathkit</span>
+      </a>
+      <span class="version" id="version"></span>
+      <nav class="links" aria-label="pathkit">
+        <a href="https://github.com/the-cookbook/pathkit#readme">Docs</a>
+        <a href="https://www.npmjs.com/package/@cookbook/pathkit">npm</a>
+        <a href="https://github.com/the-cookbook/pathkit">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="route" aria-labelledby="route-title">
+        <h1 id="route-title">Write a route, then match and build paths with it</h1>
+        <p class="lede">
+          Edit the pattern. Each param gets its own color here, in the paths it matches and in the
+          paths it builds.
+        </p>
+
+        <div class="route-editor">
+          <label class="field-label" for="route-input">Route pattern</label>
+          <div class="field field-route" data-field>
+            <pre class="field-mirror" aria-hidden="true"></pre>
+            <textarea
+              id="route-input"
+              rows="1"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+            ></textarea>
+          </div>
+          <div class="anatomy" id="anatomy" aria-hidden="true"></div>
+          <p class="route-status" id="route-status" role="status"></p>
+        </div>
+
+        <div class="route-tools">
+          <div class="examples" role="group" aria-label="Examples">
+            <span class="tools-label">Examples</span>
+            <div class="example-list" id="examples"></div>
+          </div>
+          <label class="delimiter">
+            <span>Delimiter <code>delimiter</code></span>
+            <input id="delimiter" type="text" spellcheck="false" autocomplete="off" />
+          </label>
+          <button class="copy-link" id="copy-link" type="button">Copy link</button>
+        </div>
+      </section>
+
+      <section class="params" aria-labelledby="params-title">
+        <h2 id="params-title">Params</h2>
+        <div id="params"></div>
+      </section>
+
+      <div class="workbench">
+        <section class="panel" aria-labelledby="match-title">
+          <h2 id="match-title">Match a path</h2>
+          <p class="panel-intro"><code>match(route)</code> reads params out of a path.</p>
+
+          <label class="field-label" for="path-input">Path</label>
+          <div class="field" data-field>
+            <pre class="field-mirror" aria-hidden="true"></pre>
+            <textarea
+              id="path-input"
+              rows="1"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+            ></textarea>
+          </div>
+
+          <div class="result" id="match-result" aria-live="polite"></div>
+
+          <fieldset class="options">
+            <legend>Options</legend>
+            <label class="toggle">
+              <input type="checkbox" data-option="sensitive" />
+              <span>Case-sensitive <code>sensitive</code></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-option="end" />
+              <span>Match the whole path <code>end</code></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-option="trailing" />
+              <span>Allow a trailing delimiter <code>trailing</code></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-option="decode" />
+              <span>Decode values <code>decode</code></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-option="arrays" />
+              <span>Wildcards as arrays <code>wildcardFormat</code></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" data-option="strict" />
+              <span>Throw when a constraint fails <code>strict</code></span>
+            </label>
+          </fieldset>
+
+          <div class="snippet">
+            <div class="snippet-bar">
+              <span>Code</span>
+              <button type="button" class="copy" data-copy="match-code">Copy</button>
+            </div>
+            <pre><code id="match-code"></code></pre>
+          </div>
+
+          <div class="types">
+            <span class="types-label">Matched params type</span>
+            <pre><code id="match-type"></code></pre>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="build-title">
+          <h2 id="build-title">Build a path</h2>
+          <p class="panel-intro"><code>compile(route)</code> fills the params into a path.</p>
+
+          <div class="values" id="values"></div>
+
+          <div class="result" id="build-result" aria-live="polite"></div>
+
+          <fieldset class="options">
+            <legend>Options</legend>
+            <label class="toggle">
+              <input type="checkbox" data-option="encode" />
+              <span>Encode values <code>encode</code></span>
+            </label>
+            <div class="choice" role="radiogroup" aria-labelledby="prune-label">
+              <span id="prune-label">Clean up delimiters <code>prune</code></span>
+              <div class="choice-options">
+                <label><input type="radio" name="prune" value="all" /><span>All</span></label>
+                <label
+                  ><input type="radio" name="prune" value="duplication" /><span
+                    >Doubled</span
+                  ></label
+                >
+                <label
+                  ><input type="radio" name="prune" value="trailing" /><span>Trailing</span></label
+                >
+                <label><input type="radio" name="prune" value="off" /><span>Off</span></label>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="snippet">
+            <div class="snippet-bar">
+              <span>Code</span>
+              <button type="button" class="copy" data-copy="build-code">Copy</button>
+            </div>
+            <pre><code id="build-code"></code></pre>
+          </div>
+
+          <div class="types">
+            <span class="types-label">Accepted params type</span>
+            <pre><code id="build-type"></code></pre>
+          </div>
+        </section>
+      </div>
+
+      <details class="segments">
+        <summary>Parsed segments <code>tokenize(route)</code></summary>
+        <pre><code id="segments"></code></pre>
+      </details>
+    </main>
+
+    <footer class="footer">
+      <p>pathkit is MIT licensed. The playground runs entirely in your browser.</p>
+    </footer>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
