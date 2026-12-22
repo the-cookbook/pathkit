@@ -167,25 +167,59 @@ button {
   padding: 2.25rem 2.5rem 4rem;
 }
 
-.topbar {
-  display: none;
-}
+/* Header */
 
-.brand {
+.masthead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.55rem;
-  text-decoration: none;
+  gap: 0.75rem 1.1rem;
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1.5px solid var(--rule);
 }
 
-.brand img {
+.logo {
   display: block;
+  flex: none;
+}
+
+.brand-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.6rem;
+  min-width: 0;
 }
 
 .brand-name {
-  font-size: 1.35rem;
+  margin: 0;
+  font-size: 2rem;
   font-weight: 820;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.version {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.tagline {
+  flex-basis: 100%;
+  margin: 0.2rem 0 0;
+  color: var(--ink-soft);
+}
+
+.masthead .links {
+  margin-left: auto;
+  gap: 1.4rem;
+  font-size: 0.95rem;
+}
+
+.drawer-buttons {
+  display: none;
+  gap: 0.5rem;
 }
 
 /* Sidebar */
@@ -203,20 +237,9 @@ button {
   background: var(--rail);
 }
 
-.sidebar-head {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0 0.5rem;
-}
-
-.version {
-  color: var(--ink-soft);
-  font-size: 0.8rem;
-}
-
 .close {
   display: none;
+  align-self: center;
   margin-left: auto;
   padding: 0.45rem;
   border: 0;
@@ -228,17 +251,10 @@ button {
   background: var(--sheet);
 }
 
-.sidebar-intro {
-  margin: 0.75rem 0 0;
-  padding: 0 0.5rem;
-  color: var(--ink-soft);
-  font-size: 0.9rem;
-}
-
 .tabs {
   display: flex;
   gap: 0.25rem;
-  margin: 1.1rem 0 0.25rem;
+  margin: 0 0 0.25rem;
   padding: 0 0.5rem;
   border-bottom: 1.5px solid var(--rule);
 }
@@ -335,6 +351,10 @@ button {
 
 .sidebar-foot p {
   margin: 0.4rem 0 0;
+}
+
+.sidebar-foot .links {
+  display: none;
 }
 
 .links {
@@ -1048,27 +1068,31 @@ h2 {
     display: block;
   }
 
-  .topbar {
+  .masthead {
     position: sticky;
     top: 0;
     z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.6rem 1rem;
-    border-bottom: 1.5px solid var(--rule);
+    margin: -1.5rem -1.25rem 1.5rem;
+    padding: 0.6rem 1.25rem;
     background: color-mix(in srgb, var(--paper) 92%, transparent);
     backdrop-filter: blur(8px);
   }
 
-  .topbar .brand-name {
-    font-size: 1.15rem;
+  .logo {
+    width: 36px;
+    height: 36px;
   }
 
-  .topbar-actions {
+  .brand-name {
+    font-size: 1.4rem;
+  }
+
+  .tagline {
+    display: none;
+  }
+
+  .drawer-buttons {
     display: flex;
-    gap: 0.5rem;
   }
 
   .sidebar {
@@ -1103,9 +1127,32 @@ h2 {
   }
 }
 
+@media (max-width: 35.99rem) {
+  .masthead .links {
+    display: none;
+  }
+
+  .drawer-buttons {
+    margin-left: auto;
+  }
+
+  .sidebar-foot .links {
+    display: flex;
+  }
+}
+
 @media (max-width: 30rem) {
   .main {
     padding-inline: 1rem;
+  }
+
+  .masthead {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+  }
+
+  .masthead .version {
+    display: none;
   }
 
   .route-head {

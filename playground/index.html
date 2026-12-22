@@ -11,35 +11,8 @@
     <link rel="icon" type="image/png" href="./favicon.png" />
   </head>
   <body>
-    <header class="topbar">
-      <a class="brand" href="https://github.com/the-cookbook/pathkit">
-        <img src="./pathfox.png" alt="" width="32" height="32" />
-        <span class="brand-name">pathkit</span>
-      </a>
-      <div class="topbar-actions">
-        <button type="button" class="pill" data-open="examples">Examples</button>
-        <button type="button" class="pill" data-open="guide">Guide</button>
-      </div>
-    </header>
-
     <div class="layout">
       <aside class="sidebar" id="sidebar" aria-label="Examples and guide">
-        <div class="sidebar-head">
-          <a class="brand" href="https://github.com/the-cookbook/pathkit">
-            <img src="./pathfox.png" alt="" width="40" height="40" />
-            <span class="brand-name">pathkit</span>
-          </a>
-          <span class="version" id="version"></span>
-          <button type="button" class="close" data-close aria-label="Close">
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" />
-            </svg>
-          </button>
-        </div>
-        <p class="sidebar-intro">
-          Typed routes for building and matching URL paths. Pick an example or write your own.
-        </p>
-
         <div class="tabs" role="tablist" aria-label="Sidebar">
           <button
             type="button"
@@ -58,6 +31,11 @@
             data-tab="guide"
           >
             Guide
+          </button>
+          <button type="button" class="close" data-close aria-label="Close">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" />
+            </svg>
           </button>
         </div>
         <div
@@ -86,7 +64,23 @@
       <div class="scrim" id="scrim" hidden></div>
 
       <main class="main">
-        <h1 class="visually-hidden">pathkit playground</h1>
+        <header class="masthead">
+          <img class="logo" src="./pathfox.png" alt="" width="56" height="56" />
+          <div class="brand-text">
+            <h1 class="brand-name">pathkit<span class="visually-hidden"> playground</span></h1>
+            <span class="version" id="version"></span>
+            <p class="tagline">Typed routes for building and matching URL paths.</p>
+          </div>
+          <nav class="links" aria-label="pathkit">
+            <a href="https://github.com/the-cookbook/pathkit#readme">Docs</a>
+            <a href="https://www.npmjs.com/package/@cookbook/pathkit">npm</a>
+            <a href="https://github.com/the-cookbook/pathkit">GitHub</a>
+          </nav>
+          <div class="drawer-buttons">
+            <button type="button" class="pill" data-open="examples">Examples</button>
+            <button type="button" class="pill" data-open="guide">Guide</button>
+          </div>
+        </header>
 
         <section class="route" aria-label="Route">
           <div class="route-head">
