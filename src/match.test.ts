@@ -214,6 +214,25 @@ describe('match', () => {
       expectFailure('x{a}-{b}', 'xp-Xq', { delimiter: 'x' });
     });
 
+    it('should keep a wildcard after a param from crossing a line terminator delimiter', () => {
+      const mixed = { delimiter: '/\n', trailing: false };
+
+      expectFailure('/{a}/{*b}', '/x/y\nz', { delimiter: '\n' });
+      expectFailure('{a}-{*b}', 'x-y\u2028z', { delimiter: '\u2028' });
+      expectFailure('{a}x{*b?}', 'pxq\nr', { delimiter: '\n', trailing: false });
+      expectFailure('{a}{*b}', 'x\ny', mixed);
+      expectFailure('{a}-{*b}', 'x-y\nz', mixed);
+      expectSuccess('{a}-{*b}', 'x-y/z', { a: 'x', b: 'y/z' }, mixed);
+      expectSuccess('{a}{*b}', 'x\n', { a: 'x', b: '' }, { delimiter: '\n' });
+      expectSuccess(
+        '/{a}-{*b}',
+        '/x-y\rz',
+        { a: 'x', b: 'y' },
+        { delimiter: '\r', end: false },
+        '/x-y',
+      );
+    });
+
     it.each([
       ['/{a}-{b}-{c}', '/a-b'],
       ['/{a}-{b}-{c}', '/a--'],
@@ -262,6 +281,9 @@ describe('match', () => {
       ['/{*a}/{*b}', `/${'a/'.repeat(8000)}a\n`],
       ['/{*a}/x/{*b}', `/${'x/'.repeat(8000)}x\n`],
       ['/{*a}/{*b?}', `/${'a/'.repeat(8000)}a\n`],
+      ['{a}-{*b}', `${'a-'.repeat(8000)}\n!`, { delimiter: '\n' }],
+      ['/{a}/{*b}', `/${'a/'.repeat(8000)}\r!`, { delimiter: '\r' }],
+      ['/{a}-{*b}', `/${'a-'.repeat(8000)}\n!`, { delimiter: '/\n', trailing: false }],
       ['/{a}/{b?}-{*c}', `/a${'-a'.repeat(8000)}\n`],
       ['/{a}aa{b?}a{c?}X{d}Ab', `/${'aaX'.repeat(1000)}!`],
       ['::{a}-{*b}', `::${'a-'.repeat(8000)}a\n`, { delimiter: '::', trailing: false }],

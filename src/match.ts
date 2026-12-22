@@ -236,7 +236,8 @@ const getWildcardFollowingPattern = (
   wildcard: boolean,
   escapedDelimiter: string,
 ): string => {
-  const rest = wildcard ? '' : `(?:[${escapedDelimiter}].*)?`;
+  const separator = lineTerminator.test(escapedDelimiter) ? '(?=.)' : '';
+  const rest = wildcard ? '' : `(?:${separator}[${escapedDelimiter}].*)?`;
 
   if (text === '') {
     return rest;
