@@ -38,7 +38,7 @@ Try it in your browser: [pathkit playground](https://the-cookbook.github.io/path
 
 - **Constraints live in the route.** `{id:int}`, `{id:uuid}`, `{page:range(1,100)}`, `{slug:regex([a-z0-9-]+)}` and your own. `path-to-regexp` dropped inline patterns such as `/:id(\d+)` in version 8; pathkit keeps them, with types.
 - **Types come from the route string.** Unknown, missing and wrongly typed params are type errors when you build a path, and matched params come back typed.
-- **Fast and small.** Faster than `path-to-regexp` 9 on every Node 22 row of the [benchmarks](#performance), 8.0 KB minified and gzipped, ESM and CommonJS.
+- **Fast and small.** Faster than `path-to-regexp` 9 on every Node 22 row of the [benchmarks](#performance), 8.6 KB minified and gzipped, ESM and CommonJS.
 
 The syntax follows ASP.NET Core route templates (see [Inspiration](#inspiration)).
 
@@ -300,7 +300,7 @@ Constraints, pruning and rejection have no `path-to-regexp` equivalent:
 | Build two params, `prune: all` (default)        | 12.54             | 12.47             |
 | Build two params, `prune: false`                | 14.50             | 14.79             |
 
-Minified and gzipped, all entries together take 8.0 KB as ES modules and 8.2 KB as CommonJS.
+Minified and gzipped, all entries together take 8.6 KB as ES modules and 8.8 KB as CommonJS.
 
 Measured with Node 22.22.2 and 20.19.5 on an Apple M1 Max with 32 GB of memory, macOS 14.5, Vitest 3.2.4. To reproduce:
 
