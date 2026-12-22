@@ -271,6 +271,20 @@ describe('match', () => {
       expectSuccess('::{a}-{*b}', '::p-q-r::s', { a: 'p-q', b: 'r::s' }, { delimiter: '::' });
     });
 
+    it('should keep a wildcard after a param from crossing a line terminator delimiter', () => {
+      expectFailure('/{a}/{*b}', '/x/y\nz', { delimiter: '\n' });
+      expectFailure('{a}-{*b}', 'x-y\u2028z', { delimiter: '\u2028' });
+      expectFailure('{a}x{*b?}', 'pxq\nr', { delimiter: '\n', trailing: false });
+      expectSuccess('{a}{*b}', 'x\n', { a: 'x', b: '' }, { delimiter: '\n' });
+      expectSuccess(
+        '/{a}-{*b}',
+        '/x-y\rz',
+        { a: 'x', b: 'y' },
+        { delimiter: '\r', end: false },
+        '/x-y',
+      );
+    });
+
     it('should keep the split after a constraint pattern that opens a class', () => {
       const open = createConstraint({
         parse: () => undefined,
@@ -444,6 +458,8 @@ describe('match', () => {
       ['/{*a}/{*b}', `/${'a/'.repeat(8000)}a\n`],
       ['/{*a}/x/{*b}', `/${'x/'.repeat(8000)}x\n`],
       ['/{*a}/{*b?}', `/${'a/'.repeat(8000)}a\n`],
+      ['{a}-{*b}', `${'a-'.repeat(8000)}\n!`, { delimiter: '\n' }],
+      ['/{a}/{*b}', `/${'a/'.repeat(8000)}\r!`, { delimiter: '\r' }],
       ['/{a}/{b?}-{c}', `/a${'-a'.repeat(8000)}/a/a`],
       ['/{a}/{b?}/{c?}-{d}', `/a${'-a'.repeat(8000)}/a/a`],
       ['/{a}x/{b?}-{c}', `/a${'-x-a'.repeat(6000)}/a/a`],
