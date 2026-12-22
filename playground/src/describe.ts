@@ -30,7 +30,7 @@ const describeConstraint = ({ type, params }: Pick<ScannedConstraint, 'type' | '
 
 const describeParam = (param: ParamShape, delimiter: string): string => {
   const reach = param.wildcard
-    ? 'The rest of the path, delimiters included'
+    ? 'Any text, delimiters included'
     : delimiter
       ? `One segment, up to the next "${delimiter}"`
       : 'Any text';
