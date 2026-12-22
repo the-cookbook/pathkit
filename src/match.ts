@@ -570,7 +570,8 @@ const buildRouteSource = (
   }
 
   if (run) {
-    closeRun(undefined, text);
+    closeRun(undefined, '');
+    regexParts.push(escapeRegex(text));
   }
 
   return regexParts.join('');

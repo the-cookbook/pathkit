@@ -404,6 +404,21 @@ describe('match', () => {
       expectSuccess('/{a?}-{b}', '/x-y/z', { a: 'x', b: 'y' }, { end: false }, '/x-y');
     });
 
+    it('should match a prefix that ends with the delimiter after a run of optional params', () => {
+      const route = '/{*a}x/{*b?}/{*c?}/';
+
+      expectSuccess(route, '/ax/rest', { a: 'a' }, { end: false }, '/ax/');
+      expectSuccess(route, '/ax/b/rest', { a: 'a', b: 'b' }, { end: false }, '/ax/b/');
+      expectSuccess(route, '/ax/b/c/rest', { a: 'a', b: 'b/c' }, { end: false }, '/ax/b/c/');
+      expectSuccess(
+        '-:{*a}-:{b?}-:{*c?}-:',
+        '-:aaaba--:.-:-:.min.-:-',
+        { a: 'aaaba--:.-:-:.min.' },
+        { delimiter: '-:', end: false },
+        '-:aaaba--:.-:-:.min.-:',
+      );
+    });
+
     it.each([
       ['/{a}-{b}-{c}', `/a${'-a'.repeat(1000)}/a`],
       ['/{a}-{b}-{c}.json', `/${'-'.repeat(2000)}/`],
