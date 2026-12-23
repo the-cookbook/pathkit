@@ -168,7 +168,7 @@ matchUser('/users/abc'); // { match: false, params: null }
 compile('/users/{id:int}')({ id: 'abc' }); // type error, and a PathKitError at runtime
 ```
 
-To move existing routes over, see [Migrating from `path-to-regexp`](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-path-to-regexp.md).
+To move existing routes over, see [Migrating from `path-to-regexp`](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-path-to-regexp.md), or let a coding agent do it with the [`migrate-to-pathkit`](https://github.com/the-cookbook/pathkit/blob/main/skills/migrate-to-pathkit/SKILL.md) skill.
 
 | Feature                            | @cookbook/pathkit | path-to-regexp                  |
 | ---------------------------------- | ----------------- | ------------------------------- |

@@ -1,6 +1,12 @@
 # Migrating from `path-to-regexp`
 
-pathkit is not a drop-in replacement for `path-to-regexp`: routes use a different syntax, and some defaults and results differ. This section covers `path-to-regexp` 8 and 9, which use the same route syntax, and 6, the last version with `:id?` and inline patterns. The tables show routes as route text: in a JavaScript string, write each backslash twice, as in `'/users/{id:regex(\\d+)}'`.
+pathkit is not a drop-in replacement for `path-to-regexp`: routes use a different syntax, and some defaults and results differ. This guide covers `path-to-regexp` 8 and 9, which use the same route syntax, and 6, the last version with `:id?` and inline patterns. The tables show routes as route text: in a JavaScript string, write each backslash twice, as in `'/users/{id:regex(\\d+)}'`.
+
+A coding agent can do the migration with the [`migrate-to-pathkit`](../skills/migrate-to-pathkit/SKILL.md) skill, which follows this guide. Install it with the [`skills`](https://github.com/vercel-labs/skills) CLI:
+
+```bash
+npx skills add the-cookbook/pathkit --skill migrate-to-pathkit
+```
 
 - [Converting Routes](#converting-routes)
 - [Converting Options](#converting-options)
