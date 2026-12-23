@@ -220,6 +220,20 @@ const assertUniqueParamName = (name: string, seenParamNames: Set<string>): void 
   seenParamNames.add(name);
 };
 
+const assertGroupNames = (params: readonly CompiledParam[]): void => {
+  for (let i = 0; i < params.length; i++) {
+    const { name } = params[i]!;
+
+    if (!groupName.test(name)) {
+      throw new PathKitError(
+        `[Match] Parameter name '${name}' is not a valid JavaScript identifier.`,
+        'invalid-pattern',
+        name,
+      );
+    }
+  }
+};
+
 // Only a delimiter before an optional param is left out with it, as `compile()` prunes it. Any other
 // text before it stays required: `/users{id?}` matches `/users`.
 const endsWithDelimiter = (
@@ -232,6 +246,7 @@ const endsWithDelimiter = (
   segment.value?.endsWith(delimiter) === true;
 
 const plainGroupName = /^[$A-Z_a-z][\w$]*$/;
+const groupName = /^[$_\p{ID_Start}][$\u200C\u200D\p{ID_Continue}]*$/u;
 const captureSyntax = /^\?|\((?!\?)|\(\?<(?![=!])|\\k/;
 
 // Unnamed groups avoid the per-match `groups` object. They behave identically only when every name is
@@ -667,6 +682,10 @@ const compileRoute = (
       plain: constraintPattern === undefined,
       segment: prepared,
     });
+  }
+
+  if (named) {
+    assertGroupNames(params);
   }
 
   return { params, named, constrained, formatted };

@@ -21,6 +21,15 @@ describe('validate-route', () => {
       }).not.toThrow();
     });
 
+    it.each(['/{my-name}', '/{a.b}', '/{1a}'])(
+      'should accept %s, whose param name only match() rejects',
+      (route) => {
+        expect(() => {
+          validateRoute(route);
+        }).not.toThrow();
+      },
+    );
+
     it('should not throw on valid optional parameter route pattern without constraints', () => {
       expect(() => {
         validateRoute('/articles/{slug?}');

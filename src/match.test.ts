@@ -1,5 +1,6 @@
 import match from './match';
 import int from './constraints/int';
+import { PathKitError } from './errors';
 import {
   createConstraint,
   hasConstraint,
@@ -343,20 +344,6 @@ describe('match', () => {
         path: '/k-l-m',
         params: { c: 'k-l-m', a: 'k', b: 'l-m', d: '' },
       });
-    });
-
-    it('should keep the matches of a route whose param name holds >', () => {
-      expect(match('/{x}-{a>b}')('/q-b>1-2')).toStrictEqual({
-        match: true,
-        path: '/q-b>1-2',
-        params: { x: 'q' },
-      });
-      expect(match('/{a>x|}-{b}')('/x-1-2')).toStrictEqual({
-        match: true,
-        path: '/x-1-2',
-        params: { b: '1-2' },
-      });
-      expect(match('/{x}-{b>[}')('/q-1')).toStrictEqual({ match: false, params: null });
     });
 
     it('should keep the group numbers that constraint patterns refer to', () => {
@@ -1746,10 +1733,6 @@ describe('match', () => {
       expect(() => match(route, { constraints: { d } })).toThrow(message);
     });
 
-    it('should report a param name that is not a valid group name', () => {
-      expect(() => match('/a/{na-me}')).toThrow('Invalid capture group name');
-    });
-
     it('should throw when a decoded value is malformed', () => {
       expect(() => match('/users/{name}', { decode: true })('/users/%E0%A4%A')).toThrow(URIError);
     });
@@ -2441,6 +2424,69 @@ describe('match', () => {
         match: false,
         params: null,
       });
+    });
+  });
+
+  describe('param names', () => {
+    const expectInvalidName = (route: string, name: string, options?: MatchOptions): void => {
+      let thrown: unknown;
+
+      try {
+        match(route, options);
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(PathKitError);
+      expect(thrown).toMatchObject({
+        code: 'invalid-pattern',
+        param: name,
+        message: `[Match] Parameter name '${name}' is not a valid JavaScript identifier.`,
+      });
+    };
+
+    it.each([
+      ['/{my-name}', 'my-name'],
+      ['/{a.b}', 'a.b'],
+      ['/{1a}', '1a'],
+      ['/{a b}', 'a b'],
+      ['/{😀}', '😀'],
+      ['/a/{na-me}', 'na-me'],
+      ['/{a>x}', 'a>x'],
+      ['/u/{a>x?}', 'a>x'],
+      ['/{x}-{a>b}', 'a>b'],
+      ['/{a>x|}-{b}', 'a>x|'],
+      ['/{x}-{b>[}', 'b>['],
+      ['/files/{*my-path}', 'my-path'],
+      ['/files/{*my-path?}', 'my-path'],
+      ['/{ok}/{my-name:int}', 'my-name'],
+      ['/{ok}-{my-name}', 'my-name'],
+    ])('should throw a PathKitError for %s', (route, name) => {
+      expectInvalidName(route, name);
+    });
+
+    it.each([{ end: false }, { strict: true }, { decode: true }, { sensitive: true }])(
+      'should throw a PathKitError with %o',
+      (options) => {
+        expectInvalidName('/{my-name}', 'my-name', options);
+      },
+    );
+
+    it.each(['é', 'café', '𝒜', '℘', 'a·b', 'a\u200Cb', 'a\u200Db', 'ab\u0301', '$x', '_', 'class'])(
+      'should match a param named %s',
+      (name) => {
+        expectSuccess(`/{${name}}`, '/v', { [name]: 'v' });
+      },
+    );
+
+    it('should keep reporting an unregistered constraint first', () => {
+      expect(() => match('/{my-name}/{id:nope}')).toThrow(
+        "[Match] Constraint 'nope' declared for 'id' parameter is not registered.",
+      );
+    });
+
+    it('should keep reporting a constraint pattern that fails to compile first', () => {
+      expect(() => match('/{a}/{b:regex((?<b>x))}')).toThrow('Duplicate capture group name');
     });
   });
 

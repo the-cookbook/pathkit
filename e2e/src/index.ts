@@ -535,6 +535,18 @@ assertThrows(
   'Invalid regular expression: /^/a/(?<x>?:abc)/?$/i: Nothing to repeat',
   'match() should reject a constraint pattern that starts with ?',
 );
+assertThrows(
+  () => {
+    match('/{my-name}');
+  },
+  "[Match] Parameter name 'my-name' is not a valid JavaScript identifier.",
+  'match() should reject a param name that is not a JavaScript identifier',
+);
+assertEqual(
+  compile('/{my-name}')({ 'my-name': 'v' }),
+  '/v',
+  'compile() should still build a route whose param name is not a JavaScript identifier',
+);
 
 // v2: errors are named PathKitError.
 try {

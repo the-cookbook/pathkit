@@ -354,6 +354,8 @@ pnpm bench
 /users/{id}
 ```
 
+`match()` needs each param name to be a JavaScript identifier, such as `id`, `userId` or `user_id`. It throws a `PathKitError` with code `invalid-pattern` for a name such as `{user-id}`.
+
 ## Optional Parameters
 
 ```txt
@@ -2541,7 +2543,7 @@ try {
 
 | Code                   | Thrown by                                                       | Meaning                                                                                                   |
 | ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `invalid-pattern`      | `tokenize()`, `compile()`, `match()`, `validateRoute()`         | The route pattern cannot be parsed.                                                                       |
+| `invalid-pattern`      | `tokenize()`, `compile()`, `match()`, `validateRoute()`         | The route pattern cannot be parsed, or, in `match()`, a param name is not a JavaScript identifier.        |
 | `duplicate-param`      | `match()`                                                       | A parameter name is declared more than once. Usually reported earlier as `invalid-pattern` by the parser. |
 | `unknown-constraint`   | `compile()`, `match()`, `validateRoute()`                       | A constraint is neither scoped nor registered.                                                            |
 | `invalid-constraint`   | built-in constraints, `compile()`, `match()`, `validateRoute()` | A constraint is declared with invalid parameters.                                                         |

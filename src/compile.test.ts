@@ -19,6 +19,14 @@ describe('compile()', () => {
 
   describe('edge cases', () => {
     it.each([
+      ['/{my-name}', 'my-name'],
+      ['/{a.b}', 'a.b'],
+      ['/{1a}', '1a'],
+    ])('should build %s, whose param name only match() rejects', (route, name) => {
+      expect(compile(route)({ [name]: 'v' })).toBe('/v');
+    });
+
+    it.each([
       { name: 'a value without delimiters', params: { path: 'a' }, expected: '/files/a' },
       { name: 'a delimiter inside a value', params: { path: 'a/b' }, expected: '/files/a/b' },
       { name: 'a value starting with the delimiter', params: { path: '/a' }, expected: '/files/a' },
