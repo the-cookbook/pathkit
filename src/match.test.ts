@@ -103,6 +103,13 @@ describe('match', () => {
         end: true,
       });
     });
+
+    it('should read path-to-regexp params as literal text', () => {
+      expectSuccess('/users/:id', '/users/:id', {});
+      expectFailure('/users/:id', '/users/42');
+      expectSuccess('/files/*path', '/files/*path', {});
+      expectFailure('/files/*path', '/files/a/b');
+    });
   });
 
   describe('several params in one segment', () => {
