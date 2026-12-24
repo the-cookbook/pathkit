@@ -52,17 +52,17 @@ The syntax follows ASP.NET Core route templates (see [Inspiration](#inspiration)
   - [Constraint Namespace](#constraint-namespace)
   - [Deep Imports](#deep-imports)
 - [Documentation](#documentation)
-  - [`compile()`](https://github.com/the-cookbook/pathkit/blob/main/docs/compile.md)
-  - [`match()`](https://github.com/the-cookbook/pathkit/blob/main/docs/match.md)
-  - [`tokenize()`](https://github.com/the-cookbook/pathkit/blob/main/docs/tokenize.md)
-  - [`validateRoute()`](https://github.com/the-cookbook/pathkit/blob/main/docs/validate-route.md)
-  - [Built-in Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/constraints.md)
-  - [Custom Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/custom-constraints.md)
-  - [Type Inference](https://github.com/the-cookbook/pathkit/blob/main/docs/type-inference.md)
-  - [TypeScript](https://github.com/the-cookbook/pathkit/blob/main/docs/typescript.md)
-  - [Error Handling](https://github.com/the-cookbook/pathkit/blob/main/docs/errors.md)
-  - [Migrating from v1](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-v1.md)
-  - [Migrating from `path-to-regexp`](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-path-to-regexp.md)
+  - [`compile()`](./docs/compile.md)
+  - [`match()`](./docs/match.md)
+  - [`tokenize()`](./docs/tokenize.md)
+  - [`validateRoute()`](./docs/validate-route.md)
+  - [Built-in Constraints](./docs/constraints.md)
+  - [Custom Constraints](./docs/custom-constraints.md)
+  - [Type Inference](./docs/type-inference.md)
+  - [TypeScript](./docs/typescript.md)
+  - [Error Handling](./docs/errors.md)
+  - [Migrating from v1](./docs/migrating-from-v1.md)
+  - [Migrating from `path-to-regexp`](./docs/migrating-from-path-to-regexp.md)
 - [Inspiration](#inspiration)
 - [Comparison with `path-to-regexp`](#comparison-with-path-to-regexp)
 - [Features](#features)
@@ -133,19 +133,19 @@ import compile from '@cookbook/pathkit/compile';
 
 The full reference, one page per function or topic:
 
-| Page                                                                                                                       | What it covers                                                           |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`compile()`](https://github.com/the-cookbook/pathkit/blob/main/docs/compile.md)                                           | Build a path from params, and the compile options.                       |
-| [`match()`](https://github.com/the-cookbook/pathkit/blob/main/docs/match.md)                                               | Read params from a path, and the match options.                          |
-| [`tokenize()`](https://github.com/the-cookbook/pathkit/blob/main/docs/tokenize.md)                                         | Parse a route into its segments.                                         |
-| [`validateRoute()`](https://github.com/the-cookbook/pathkit/blob/main/docs/validate-route.md)                              | Check a route and its constraints without building a matcher.            |
-| [Built-in Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/constraints.md)                              | Every built-in constraint, with its parameters.                          |
-| [Custom Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/custom-constraints.md)                         | Write, register and scope your own constraints.                          |
-| [Type Inference](https://github.com/the-cookbook/pathkit/blob/main/docs/type-inference.md)                                 | How pathkit types params from the route string.                          |
-| [TypeScript](https://github.com/the-cookbook/pathkit/blob/main/docs/typescript.md)                                         | The types pathkit exports.                                               |
-| [Error Handling](https://github.com/the-cookbook/pathkit/blob/main/docs/errors.md)                                         | `PathKitError`, its codes, and what each function throws.                |
-| [Migrating from v1](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-v1.md)                           | What changed in pathkit 2.                                               |
-| [Migrating from `path-to-regexp`](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-path-to-regexp.md) | Move routes, options and calls over from `path-to-regexp` v6, v8 and v9. |
+| Page                                                                       | What it covers                                                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`compile()`](./docs/compile.md)                                           | Build a path from params, and the compile options.                       |
+| [`match()`](./docs/match.md)                                               | Read params from a path, and the match options.                          |
+| [`tokenize()`](./docs/tokenize.md)                                         | Parse a route into its segments.                                         |
+| [`validateRoute()`](./docs/validate-route.md)                              | Check a route and its constraints without building a matcher.            |
+| [Built-in Constraints](./docs/constraints.md)                              | Every built-in constraint, with its parameters.                          |
+| [Custom Constraints](./docs/custom-constraints.md)                         | Write, register and scope your own constraints.                          |
+| [Type Inference](./docs/type-inference.md)                                 | How pathkit types params from the route string.                          |
+| [TypeScript](./docs/typescript.md)                                         | The types pathkit exports.                                               |
+| [Error Handling](./docs/errors.md)                                         | `PathKitError`, its codes, and what each function throws.                |
+| [Migrating from v1](./docs/migrating-from-v1.md)                           | What changed in pathkit 2.                                               |
+| [Migrating from `path-to-regexp`](./docs/migrating-from-path-to-regexp.md) | Move routes, options and calls over from `path-to-regexp` v6, v8 and v9. |
 
 ---
 
@@ -199,7 +199,7 @@ matchUser('/users/abc'); // { match: false, params: null }
 compile('/users/{id:int}')({ id: 'abc' }); // type error, and a PathKitError at runtime
 ```
 
-To move existing routes over, see [Migrating from `path-to-regexp`](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-path-to-regexp.md), or let a coding agent do it with the [`migrate-to-pathkit`](https://github.com/the-cookbook/pathkit/blob/main/skills/migrate-to-pathkit/SKILL.md) skill.
+To move existing routes over, see [Migrating from `path-to-regexp`](./docs/migrating-from-path-to-regexp.md), or let a coding agent do it with the [`migrate-to-pathkit`](./skills/migrate-to-pathkit/SKILL.md) skill.
 
 | Feature                            | @cookbook/pathkit | path-to-regexp                  |
 | ---------------------------------- | ----------------- | ------------------------------- |
@@ -354,7 +354,7 @@ pnpm bench
 /search/{type:list(view|expanded|details)}
 ```
 
-Constraints can validate the parameter type, the numeric value, the value length, or a custom pattern. Numeric constraints take plain digits only, see [Number Formats](https://github.com/the-cookbook/pathkit/blob/main/docs/constraints.md#number-formats).
+Constraints can validate the parameter type, the numeric value, the value length, or a custom pattern. Numeric constraints take plain digits only, see [Number Formats](./docs/constraints.md#number-formats).
 
 ## Multiple Constraints
 
