@@ -31,6 +31,8 @@ See [Type Inference](type-inference.md).
 import type { RouteSegment, LiteralSegment, ParameterSegment } from '@cookbook/pathkit';
 ```
 
+`Token` and `TokenType` are exported too. They describe the lexer's tokens, not route segments.
+
 ---
 
 ## Constraints
@@ -65,7 +67,13 @@ import { PathKitError, type PathKitErrorCode } from '@cookbook/pathkit';
 ## Match Results
 
 ```ts
-import type { MatchedParam, MatchResult, MatchOptions, WildcardFormat } from '@cookbook/pathkit';
+import type {
+  DecodeParam,
+  MatchedParam,
+  MatchOptions,
+  MatchResult,
+  WildcardFormat,
+} from '@cookbook/pathkit';
 ```
 
 `MatchResult` takes the params type as an optional argument, `MatchedParam` by default. Matched values are `string`, or `string[]` for wildcard params when `wildcardFormat: 'array'` is enabled. Optional params that did not match are left out.

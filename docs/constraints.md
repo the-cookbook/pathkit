@@ -5,7 +5,7 @@ Constraints validate parameter values during `compile()` and `match()`.
 Each constraint can also provide:
 
 - `verify()` to validate the route constraint configuration itself
-- `toRegExp()` to generate the matching pattern used by `match()`
+- `toRegExp()` to generate the pattern a non-strict `match()` uses to find the value. A strict `match()` splits the param like an unconstrained one and leaves the check to the constraint
 - `prepare()`, optionally, to parse the constraint configuration once per route
 
 ---
@@ -42,6 +42,8 @@ interface ConstraintValidation {
 ```
 
 `compile()` and `match()` look up each constraint and call its `verify()` once, when they create the route. When the constraint has `prepare()`, they also call it then, and check each value with the test it returns: a value that passes skips the constraint call, and a value that fails is passed to the constraint to throw its error, or rejected without building one by a non-strict `match()`. The test must return `true` exactly when calling the constraint with the same params would not throw. All built-in constraints implement `prepare()`.
+
+Constraint patterns are part of the route's regular expression, so with the default `sensitive: false` they ignore case. The value is then checked as it appears in the path, and the built-in checks compare exactly: `{role:list(admin|member)}` does not match `/ADMIN`. See [sensitive](match.md#sensitive).
 
 ---
 
@@ -252,7 +254,7 @@ Validates that a numeric parameter value is greater than or equal to a minimum v
 ### Notes
 
 - The argument is required
-- The argument must be numeric
+- The argument must be an integer, such as `min(-5)`. `min(1.5)` throws `invalid-constraint`; for a decimal bound, use `range`
 - The comparison is inclusive
 - Values are validated numerically
 - Uses `-?\d+(?:\.\d+)?` as its match pattern, and takes plain digits only in `compile()` and in strict `match()`. See [Number Formats](#number-formats)
@@ -296,7 +298,7 @@ Validates that a numeric parameter value is less than or equal to a maximum valu
 ### Notes
 
 - The argument is required
-- The argument must be numeric
+- The argument must be an integer, such as `max(100)`. `max(1.5)` throws `invalid-constraint`; for a decimal bound, use `range`
 - The comparison is inclusive
 - Values are validated numerically
 - Uses `-?\d+(?:\.\d+)?` as its match pattern, and takes plain digits only in `compile()` and in strict `match()`. See [Number Formats](#number-formats)
@@ -339,7 +341,8 @@ Validates that a numeric parameter is inside an inclusive range.
 
 ### Notes
 
-- `min` and `max` are required
+- `min` and `max` are required. Each is read with `Number()`, so it can be a decimal, as in `range(0.5,2.5)`, or a form such as `0x10` or `1e3`. An empty bound reads as 0: `range(,100)` is `range(0,100)`
+- A range whose `min` is greater than its `max`, such as `range(100,1)`, never matches
 - The range is inclusive
 - Values are validated numerically
 - Uses `-?\d+(?:\.\d+)?` as its match pattern, so negative bounds work: `{t:range(-20,40)}` matches `/t/-5`
@@ -562,7 +565,7 @@ Validates that a parameter matches a custom regular expression.
 ### Notes
 
 - The regex is used by both `compile()` validation and `match()` route matching
-- Do not include route delimiters unless the parameter is intended to match them
+- In a non-strict `match()`, a pattern that matches the delimiter lets the param span segments: `/f/{p:regex(.+)}` matches `/f/a/b` with `p: 'a/b'`. A strict `match()` keeps the param within one segment, so the same path does not match
 - For cross-segment matching, use a wildcard parameter instead
 - The `regex` constraint pattern should be provided as a raw regex source, without the conventional JavaScript regex delimiters `/.../`.
 

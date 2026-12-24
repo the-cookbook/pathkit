@@ -26,3 +26,15 @@ validateRoute('/users/{id:unknown}');
 // Error:
 // [Constraint]: Unknown constraint type: "unknown" for route pattern "/users/{id:unknown}"
 ```
+
+## What It Checks
+
+`validateRoute()` throws a `PathKitError` when:
+
+- the route cannot be parsed (`invalid-pattern`), as in `/users/{id`
+- a constraint is neither scoped nor registered (`unknown-constraint`)
+- a constraint's parameters are invalid (`invalid-constraint`), as in `{id:range(a,b)}`, or a `regex()` pattern is not a valid regular expression, as in `{id:regex([)}`
+
+An error thrown by a custom constraint's `verify()` becomes a `PathKitError` with code `invalid-constraint`, or keeps its code when it is a `PathKitError`. The route is added to its message.
+
+It does not check what only `match()` needs. There, a param name must be a JavaScript identifier, so `validateRoute('/users/{user-id}')` passes while `match('/users/{user-id}')` throws. See [Error Handling](errors.md).

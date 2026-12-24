@@ -47,7 +47,7 @@ In a JavaScript string, write each backslash twice: `'/users/{id:regex(\\d+)}'`.
 
 - `decode` in `match()`: v8 and v9 decode with `decodeURIComponent` by default, so pass `decode: true`. If the code passed `decode: false`, pass nothing. v6 decodes nothing by default. A custom `(value: string) => string` function can be passed as it is.
 - `encode` in `compile()`: v8 and v9 encode with `encodeURIComponent` by default, so pass `encode: true`. v6 encodes nothing by default. A custom function that reads its second argument, the token, as v6 allows, must be rewritten to take the value only.
-- v6's `strict: true` is pathkit's `trailing: false`. Do not pass pathkit's `strict` for it: that option makes `match()` throw constraint errors.
+- v6's `strict: true` is pathkit's `trailing: false`. Do not pass pathkit's `strict` for it: that option makes `match()` throw constraint errors, and it splits the path without constraint patterns.
 - `trailing`, `sensitive`, `end` and `delimiter` keep their names and the defaults of v8 and v9. v6's default delimiter is `/#?`, so its params do not match `#` or `?`, while pathkit's do. Pass pathnames only.
 - Wildcard values are arrays in `path-to-regexp` and strings in pathkit. Pass `wildcardFormat: 'array'` where the code reads an array. With `decode: true`, each segment is then decoded on its own, as in v8 and v9.
 - v6's `start`, `endsWith`, `prefixes` and `validate` have no equivalent. Report the call sites that use them.

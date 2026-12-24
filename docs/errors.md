@@ -70,7 +70,7 @@ Successful matches include the consumed path.
 }
 ```
 
-With `strict: true`, constraint validation errors are thrown instead of being converted into failed matches.
+With `strict: true`, constraint validation errors are thrown instead of being converted into failed matches. Strict mode also splits the path without constraint patterns, so a route can match different paths (see [Strict Match](match.md#strict-match)).
 
 ```txt
 [Constraint] Parameter "id" must be a number, instead got 'string'

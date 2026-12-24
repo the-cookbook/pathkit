@@ -4,7 +4,7 @@ Matches a route pattern against a path.
 
 By default, `match()` is router-safe: constraint validation failures return a failed match instead of throwing. This makes it suitable for trying multiple route candidates.
 
-Use `strict: true` when you want constraint validation errors to be thrown for debugging or development tooling.
+Use `strict: true` when you want constraint validation errors to be thrown for debugging or development tooling. Strict mode also leaves constraint patterns out when it splits the path, so a route can match different paths (see [Strict Match](#strict-match)).
 
 Successful matches include the consumed `path`. For exact matches, this is the full matched path. For prefix matches with `end: false`, this is only the consumed prefix. This is useful for router-style integrations where a matched prefix must be stripped before continuing to nested middleware or child routes.
 
@@ -146,6 +146,18 @@ Throws:
 ```
 
 This is useful for development tools, tests, debugging, and cases where an invalid constrained value should be treated as an application error instead of a non-match.
+
+Strict mode does not use constraint patterns to find where a value ends. Each param is split like an unconstrained one, one segment or any text for a wildcard, and its constraints then check the value and throw. Where a constraint pattern decides the split, the two modes differ:
+
+```ts
+match('/{id:int}-{slug}')('/12-ab-cd');
+// { match: true, path: '/12-ab-cd', params: { id: '12', slug: 'ab-cd' } }
+
+match('/{id:int}-{slug}', { strict: true })('/12-ab-cd');
+// throws: [Constraint] Parameter "id" must be a number, instead got 'string'
+```
+
+Without the `int` pattern, `id` takes `12-ab`, which `int` rejects.
 
 ---
 
@@ -344,7 +356,7 @@ Returns:
 
 ### strict
 
-Controls whether constraint validation errors are thrown.
+Controls whether constraint validation errors are thrown. Strict mode does not use constraint patterns to split the path: see [Strict Match](#strict-match).
 
 Default:
 
@@ -421,6 +433,10 @@ Returns:
   params: null,
 }
 ```
+
+`sensitive` applies to the whole route regex, constraint patterns included. Each constraint then checks the value as it appears in the path, and the built-in checks compare exactly. With the default `sensitive: false`, `{role:list(admin|member)}` matches `/admin` but not `/ADMIN`, and `uuid` takes lowercase digits only. `hex` accepts both cases. A custom constraint's check decides for itself.
+
+Because a constraint pattern ignores case while its check does not, a param followed by another param in the same segment can miss a path. `match('/{a:regex([a-z]+)}{b}')('/abCD')` fails: the pattern splits at `abC`, which the check rejects. With `sensitive: true`, it matches with `a: 'ab'` and `b: 'CD'`.
 
 ---
 
@@ -656,7 +672,7 @@ To build paths that decode back to the same values, use the `compile()` [`encode
 
 ### constraints
 
-Provides constraints for this matcher only, without registering them globally. They are used both for the generated regular expression and for value validation.
+Provides constraints for this matcher only, without registering them globally. Their patterns are part of the generated regular expression, except with `strict: true`, and their checks validate the values.
 
 ```ts
 const matcher = match('/page/{n:even}', {

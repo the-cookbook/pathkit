@@ -49,7 +49,7 @@ npx skills add the-cookbook/pathkit --skill migrate-to-pathkit
 | Wildcard values are arrays                                                        | Strings by default. Pass `wildcardFormat: 'array'` for arrays             |
 | v6's `start`, `endsWith`, `prefixes` and `validate`                               | No equivalent                                                             |
 
-pathkit's `strict` option is not v6's: it makes `match()` throw constraint errors instead of returning a failed match (see [strict](match.md#strict)).
+pathkit's `strict` option is not v6's: it makes `match()` throw constraint errors instead of returning a failed match, and it splits the path without constraint patterns (see [strict](match.md#strict)).
 
 With `decode: true` and `wildcardFormat: 'array'`, wildcard values are split, then decoded segment by segment, as in v8 and v9: `/files/a%2Fb/c` gives `path: ['a/b', 'c']`.
 
