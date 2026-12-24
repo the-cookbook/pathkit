@@ -12,4 +12,4 @@ Start with the [README](../README.md) for installation, the route syntax and a c
 - [TypeScript](typescript.md): The types pathkit exports.
 - [Error Handling](errors.md): PathKitError, its codes, and what each function throws.
 - [Migrating from v1](migrating-from-v1.md): What changed in pathkit 2.
-- [Migrating from `path-to-regexp`](migrating-from-path-to-regexp.md): Move routes, options and calls over from `path-to-regexp` 6, 8 and 9.
+- [Migrating from `path-to-regexp`](migrating-from-path-to-regexp.md): Move routes, options and calls over from `path-to-regexp` v6, v8 and v9.

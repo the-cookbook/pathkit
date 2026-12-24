@@ -36,9 +36,9 @@ matchPath('/users/abc/admin'); // { match: false, params: null }
 
 **Why pathkit**
 
-- **Constraints live in the route.** `{id:int}`, `{id:uuid}`, `{page:range(1,100)}`, `{slug:regex([a-z0-9-]+)}` and your own. `path-to-regexp` dropped inline patterns such as `/:id(\d+)` in version 8; pathkit keeps them, with types.
+- **Constraints live in the route.** `{id:int}`, `{id:uuid}`, `{page:range(1,100)}`, `{slug:regex([a-z0-9-]+)}` and your own. `path-to-regexp` dropped inline patterns such as `/:id(\d+)` in v8; pathkit keeps them, with types.
 - **Types come from the route string.** Unknown, missing and wrongly typed params are type errors when you build a path, and matched params come back typed.
-- **Fast and small.** Faster than `path-to-regexp` 9 on every Node 22 row of the [benchmarks](#performance), 8.6 KB minified and gzipped, ESM and CommonJS.
+- **Fast and small.** Faster than `path-to-regexp` v9 on every Node 22 row of the [benchmarks](#performance), 8.6 KB minified and gzipped, ESM and CommonJS.
 
 The syntax follows ASP.NET Core route templates (see [Inspiration](#inspiration)).
 
@@ -142,7 +142,7 @@ The goal is to provide a powerful and expressive route syntax for JavaScript and
 
 # Comparison with `path-to-regexp`
 
-`path-to-regexp` 8 and 9 have no inline patterns, so a param matches any segment, and its type is the one you pass in:
+`path-to-regexp` v8 and v9 have no inline patterns, so a param matches any segment, and its type is the one you pass in:
 
 ```ts
 import { compile, match } from 'path-to-regexp';
