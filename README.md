@@ -51,6 +51,18 @@ The syntax follows ASP.NET Core route templates (see [Inspiration](#inspiration)
   - [Root Import](#root-import)
   - [Constraint Namespace](#constraint-namespace)
   - [Deep Imports](#deep-imports)
+- [Documentation](#documentation)
+  - [`compile()`](https://github.com/the-cookbook/pathkit/blob/main/docs/compile.md)
+  - [`match()`](https://github.com/the-cookbook/pathkit/blob/main/docs/match.md)
+  - [`tokenize()`](https://github.com/the-cookbook/pathkit/blob/main/docs/tokenize.md)
+  - [`validateRoute()`](https://github.com/the-cookbook/pathkit/blob/main/docs/validate-route.md)
+  - [Built-in Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/constraints.md)
+  - [Custom Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/custom-constraints.md)
+  - [Type Inference](https://github.com/the-cookbook/pathkit/blob/main/docs/type-inference.md)
+  - [TypeScript](https://github.com/the-cookbook/pathkit/blob/main/docs/typescript.md)
+  - [Error Handling](https://github.com/the-cookbook/pathkit/blob/main/docs/errors.md)
+  - [Migrating from v1](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-v1.md)
+  - [Migrating from `path-to-regexp`](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-path-to-regexp.md)
 - [Inspiration](#inspiration)
 - [Comparison with `path-to-regexp`](#comparison-with-path-to-regexp)
 - [Features](#features)
@@ -62,7 +74,6 @@ The syntax follows ASP.NET Core route templates (see [Inspiration](#inspiration)
   - [Optional Wildcards](#optional-wildcards)
   - [Constraints](#constraints)
   - [Multiple Constraints](#multiple-constraints)
-- [Documentation](#documentation)
 - [Examples](#examples)
 - [Design Goals](#design-goals)
 - [License](#license)
@@ -115,6 +126,26 @@ constraints.registerConstraint(...);
 import match from '@cookbook/pathkit/match';
 import compile from '@cookbook/pathkit/compile';
 ```
+
+---
+
+# Documentation
+
+The full reference, one page per function or topic:
+
+| Page                                                                                                                       | What it covers                                                           |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`compile()`](https://github.com/the-cookbook/pathkit/blob/main/docs/compile.md)                                           | Build a path from params, and the compile options.                       |
+| [`match()`](https://github.com/the-cookbook/pathkit/blob/main/docs/match.md)                                               | Read params from a path, and the match options.                          |
+| [`tokenize()`](https://github.com/the-cookbook/pathkit/blob/main/docs/tokenize.md)                                         | Parse a route into its segments.                                         |
+| [`validateRoute()`](https://github.com/the-cookbook/pathkit/blob/main/docs/validate-route.md)                              | Check a route and its constraints without building a matcher.            |
+| [Built-in Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/constraints.md)                              | Every built-in constraint, with its parameters.                          |
+| [Custom Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/custom-constraints.md)                         | Write, register and scope your own constraints.                          |
+| [Type Inference](https://github.com/the-cookbook/pathkit/blob/main/docs/type-inference.md)                                 | How pathkit types params from the route string.                          |
+| [TypeScript](https://github.com/the-cookbook/pathkit/blob/main/docs/typescript.md)                                         | The types pathkit exports.                                               |
+| [Error Handling](https://github.com/the-cookbook/pathkit/blob/main/docs/errors.md)                                         | `PathKitError`, its codes, and what each function throws.                |
+| [Migrating from v1](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-v1.md)                           | What changed in pathkit 2.                                               |
+| [Migrating from `path-to-regexp`](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-path-to-regexp.md) | Move routes, options and calls over from `path-to-regexp` v6, v8 and v9. |
 
 ---
 
@@ -332,22 +363,6 @@ Constraints can validate the parameter type, the numeric value, the value length
 /products/{price:decimal:min(1):max(10)}
 /products/{slug:minlength(3):maxlength(50)}
 ```
-
----
-
-# Documentation
-
-- [Type Inference](https://github.com/the-cookbook/pathkit/blob/main/docs/type-inference.md): How pathkit types params from the route string.
-- [compile()](https://github.com/the-cookbook/pathkit/blob/main/docs/compile.md): Build paths from params, and the options for it.
-- [match()](https://github.com/the-cookbook/pathkit/blob/main/docs/match.md): Read params from paths, and the options for it.
-- [tokenize()](https://github.com/the-cookbook/pathkit/blob/main/docs/tokenize.md): Parse a route into its segments.
-- [validateRoute()](https://github.com/the-cookbook/pathkit/blob/main/docs/validate-route.md): Check a route and its constraints without building a matcher.
-- [Built-in Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/constraints.md): Every built-in constraint, with its parameters.
-- [Custom Constraints](https://github.com/the-cookbook/pathkit/blob/main/docs/custom-constraints.md): Write, register and scope your own constraints.
-- [TypeScript](https://github.com/the-cookbook/pathkit/blob/main/docs/typescript.md): The types pathkit exports.
-- [Error Handling](https://github.com/the-cookbook/pathkit/blob/main/docs/errors.md): PathKitError, its codes, and what each function throws.
-- [Migrating from v1](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-v1.md): What changed in pathkit 2.
-- [Migrating from `path-to-regexp`](https://github.com/the-cookbook/pathkit/blob/main/docs/migrating-from-path-to-regexp.md): Move routes, options and calls over from `path-to-regexp` 6, 8 and 9.
 
 ---
 
