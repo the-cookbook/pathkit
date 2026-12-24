@@ -635,6 +635,17 @@ describe('compile()', () => {
       expect(toRoute({ section: 'a' })).toEqual('/foo/a');
       expect(toRoute()).toEqual('/foo');
     });
+
+    it('should prune a path made only of delimiters to an empty string', () => {
+      expect(compile('/{lang?}/')()).toBe('');
+      expect(compile('/{a?}/{b?}')()).toBe('');
+      expect(compile('//')()).toBe('');
+      expect(compile('/')()).toBe('/');
+      expect(compile('/{lang?}')()).toBe('/');
+      expect(compile('/{lang?}/', { prune: 'duplication' })()).toBe('/');
+      expect(compile('/{lang?}/', { prune: 'trailing' })()).toBe('/');
+      expect(compile('/{lang?}/', { prune: false })()).toBe('//');
+    });
   });
 
   describe('encode option', () => {
