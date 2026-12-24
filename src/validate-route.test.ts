@@ -1,6 +1,7 @@
 import validateRoute from './validate-route';
 import { createConstraint, registerConstraint, unregisterConstraint } from './constraints/registry';
 import regex from './constraints/regex';
+import match from './match';
 import { PathKitError } from './errors';
 import type { ConstraintOptions } from './contracts';
 
@@ -308,11 +309,34 @@ describe('validate-route', () => {
   });
 
   describe('messages', () => {
+    it('should not add a second period to a custom message that ends with one', () => {
+      expectInvalidConstraint('/u/{id:dot}', 'Bad params.\n Route: /u/{id:dot}', {
+        constraints: {
+          dot: createConstraint({
+            parse: () => undefined,
+            verify: () => {
+              throw new Error('Bad params.');
+            },
+            toRegExp: () => '.+',
+          }),
+        },
+      });
+    });
+
     it('should end a built-in message with a single period before the route', () => {
       expectInvalidConstraint(
         '/u/{id:range(a,b)}',
         "[Constraint] Constraint 'range' declared for 'id' expects numeric parameters. Received: 'a', 'b'.\n Route: /u/{id:range(a,b)}",
       );
+    });
+  });
+
+  describe('what only match() checks', () => {
+    it('should check a regex() pattern on its own, not inside the route regex', () => {
+      expect(() => {
+        validateRoute('/u/{id:regex((?<id>\\d+))}');
+      }).not.toThrow();
+      expect(() => match('/u/{id:regex((?<id>\\d+))}')).toThrow(SyntaxError);
     });
   });
 
