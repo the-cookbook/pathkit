@@ -167,7 +167,7 @@ compile('/hello//world/', {
 // /hello/world
 ```
 
-A path left with only delimiters becomes an empty string: `compile('/{lang?}/')()` returns `''`. A route that is a single delimiter, such as `/` or `/{lang?}`, keeps it.
+A path left with two or more delimiters and nothing else becomes an empty string: `compile('/{lang?}/')()` returns `''`. A path left with one delimiter, as from `/` or `/{lang?}`, stays `/`.
 
 ---
 

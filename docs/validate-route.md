@@ -37,4 +37,4 @@ validateRoute('/users/{id:unknown}');
 
 An error thrown by a custom constraint's `verify()` becomes a `PathKitError` with code `invalid-constraint`, or keeps its code when it is a `PathKitError`. The route is added to its message.
 
-It does not check what only `match()` needs. There, a param name must be a JavaScript identifier, so `validateRoute('/users/{user-id}')` passes while `match('/users/{user-id}')` throws. See [Error Handling](errors.md).
+It does not check what only `match()` needs. There, a param name must be a JavaScript identifier, so `validateRoute('/users/{user-id}')` passes while `match('/users/{user-id}')` throws. A `regex()` pattern is checked on its own, while `match()` also puts it in the route's regular expression: `validateRoute('/users/{id:regex((?<id>\\d+))}')` passes, and `match()` throws because the group name `id` is used twice. See [Error Handling](errors.md).

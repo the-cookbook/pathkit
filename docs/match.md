@@ -147,7 +147,7 @@ Throws:
 
 This is useful for development tools, tests, debugging, and cases where an invalid constrained value should be treated as an application error instead of a non-match.
 
-Strict mode does not use constraint patterns to find where a value ends. Each param is split like an unconstrained one, one segment or any text for a wildcard, and its constraints then check the value and throw. Where a constraint pattern decides the split, the two modes differ:
+Strict mode does not use constraint patterns to find where a value ends. Each param is split as if it had no constraints, within one segment or across segments for a wildcard, and its constraints then check the value and throw. Where a constraint pattern decides the split, the two modes differ:
 
 ```ts
 match('/{id:int}-{slug}')('/12-ab-cd');
@@ -434,7 +434,7 @@ Returns:
 }
 ```
 
-`sensitive` applies to the whole route regex, constraint patterns included. Each constraint then checks the value as it appears in the path, and the built-in checks compare exactly. With the default `sensitive: false`, `{role:list(admin|member)}` matches `/admin` but not `/ADMIN`, and `uuid` takes lowercase digits only. `hex` accepts both cases. A custom constraint's check decides for itself.
+`sensitive` applies to the whole route regex, constraint patterns included. Each constraint then checks the value as it appears in the path, and the built-in checks compare exactly. With the default `sensitive: false`, `{role:list(admin|member)}` matches `/admin` but not `/ADMIN`, and `uuid` rejects uppercase letters. `hex` accepts both cases. A custom constraint's check decides for itself.
 
 Because a constraint pattern ignores case while its check does not, a param followed by another param in the same segment can miss a path. `match('/{a:regex([a-z]+)}{b}')('/abCD')` fails: the pattern splits at `abC`, which the check rejects. With `sensitive: true`, it matches with `a: 'ab'` and `b: 'CD'`.
 
