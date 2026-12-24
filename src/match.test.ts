@@ -817,6 +817,88 @@ describe('match', () => {
     });
   });
 
+  describe('constraint values and case', () => {
+    it('should check built-in constraint values exactly while literals ignore case', () => {
+      expectSuccess('/R/{role:list(admin|member)}', '/r/admin', { role: 'admin' });
+      expectFailure('/r/{role:list(admin|member)}', '/r/ADMIN');
+      expectFailure('/r/{name:regex([a-z]+)}', '/r/ABC');
+      expectFailure('/u/{id:uuid}', '/u/550E8400-E29B-41D4-A716-446655440000');
+      expectSuccess('/h/{v:hex}', '/h/aBc', { v: 'aBc' });
+    });
+
+    it('should check constraint values exactly with sensitive enabled', () => {
+      expectFailure('/r/{role:list(admin|member)}', '/r/ADMIN', { sensitive: true });
+      expectSuccess('/h/{v:hex}', '/h/aBc', { v: 'aBc' }, { sensitive: true });
+    });
+
+    it('should throw for an uppercase list value in strict mode', () => {
+      try {
+        match('/r/{role:list(admin|member)}', { strict: true })('/r/ADMIN');
+      } catch (error) {
+        expect(error).toBeInstanceOf(PathKitError);
+        expect(error).toMatchObject({ code: 'constraint-violation', param: 'role' });
+
+        return;
+      }
+
+      expect.unreachable('strict match should throw');
+    });
+
+    it('should miss a split when a case-blind pattern overruns its exact check', () => {
+      expectFailure('/{a:regex([a-z]+)}{b}', '/abCD');
+      expectSuccess('/{a:regex([a-z]+)}{b}', '/abCD', { a: 'ab', b: 'CD' }, { sensitive: true });
+    });
+
+    it('should let a custom check accept the case its pattern ignores', () => {
+      const letters = createConstraint({
+        parse: (paramName, value) => {
+          if (!/^[a-z]+$/i.test(String(value))) {
+            throw new Error(`${paramName} must be letters`);
+          }
+        },
+        verify: () => undefined,
+        toRegExp: () => '[a-z]+',
+      });
+
+      expect(match('/p/{v:letters}', { constraints: { letters } })('/p/ABC')).toEqual({
+        match: true,
+        path: '/p/ABC',
+        params: { v: 'ABC' },
+      });
+      expect(
+        match('/p/{v:letters}', { constraints: { letters }, sensitive: true })('/p/ABC'),
+      ).toEqual({ match: false, params: null });
+    });
+  });
+
+  describe('strict mode splits', () => {
+    it('should split a constrained param like an unconstrained one', () => {
+      expectSuccess('/{id:int}-{slug}', '/12-ab-cd', { id: '12', slug: 'ab-cd' });
+
+      try {
+        match('/{id:int}-{slug}', { strict: true })('/12-ab-cd');
+      } catch (error) {
+        expect(error).toBeInstanceOf(PathKitError);
+        expect(error).toMatchObject({
+          code: 'constraint-violation',
+          param: 'id',
+          message: `[Constraint] Parameter "id" must be a number, instead got 'string'`,
+        });
+
+        return;
+      }
+
+      expect.unreachable('strict match should throw');
+    });
+
+    it('should keep a param within one segment whatever its pattern', () => {
+      expectSuccess('/f/{p:regex(.+)}', '/f/a/b', { p: 'a/b' });
+      expectFailure('/f/{p:regex(.+)}', '/f/a/b', { strict: true });
+      expectSuccess('/{p:regex(a/b)}', '/a/b', { p: 'a/b' });
+      expectFailure('/{p:regex(a/b)}', '/a/b', { strict: true });
+    });
+  });
+
   describe('trailing option', () => {
     it('should allow trailing delimiter by default', () => {
       expectSuccess('/hello/{message}', '/hello/world/', {

@@ -30,6 +30,30 @@ describe('constraints/range', () => {
     }).toThrow(/'range' declared for 'page' parameter expects expected 2 parameters, received 3/i);
   });
 
+  it('should read each bound with Number()', () => {
+    expect(compile('/p/{n:range(,100)}')({ n: 0 })).toBe('/p/0');
+    expect(() => compile('/p/{n:range(,100)}')({ n: -1 })).toThrow(
+      'must be a number between 0 and 100',
+    );
+    expect(compile('/p/{n:range(0.5,2.5)}')({ n: 0.5 })).toBe('/p/0.5');
+    expect(match('/p/{n:range(0.5,2.5)}')('/p/2.5')).toEqual({
+      match: true,
+      path: '/p/2.5',
+      params: { n: '2.5' },
+    });
+    expect(compile('/p/{n:range(0x10,1e3)}')({ n: 16 })).toBe('/p/16');
+    expect(() => compile('/p/{n:range(0x10,1e3)}')({ n: 15 })).toThrow(
+      'must be a number between 16 and 1000',
+    );
+  });
+
+  it('should never match a range whose min is greater than its max', () => {
+    expect(match('/p/{n:range(100,1)}')('/p/50')).toEqual({ match: false, params: null });
+    expect(() => compile('/p/{n:range(100,1)}')({ n: 50 })).toThrow(
+      'must be a number between 100 and 1',
+    );
+  });
+
   it('should match range accordingly', () => {
     expect(() => {
       range('page', '1', '1,2');
