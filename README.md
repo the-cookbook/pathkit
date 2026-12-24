@@ -32,7 +32,7 @@ matchPath('/users/42/admin'); // { match: true, path: '/users/42/admin', params:
 matchPath('/users/abc/admin'); // { match: false, params: null }
 ```
 
-Try it in your browser: [pathkit playground](https://the-cookbook.github.io/pathkit/).
+[![Try it in the playground](/assets/playground-button.svg)](https://the-cookbook.github.io/pathkit/)
 
 **Why pathkit**
 
