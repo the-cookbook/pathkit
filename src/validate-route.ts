@@ -1,5 +1,6 @@
 import tokenize from './tokenize';
 import { PathKitError } from './errors';
+import regex from './constraints/regex';
 import type { ConstraintOptions, ConstraintValidation } from './contracts';
 import { createConstraintResolver } from './utils/get-constraint';
 import { isParameterToken } from './utils/segment-filters';
@@ -31,10 +32,14 @@ const validateRoute = (route: string, options: ConstraintOptions = {}): void => 
 
       try {
         validator.verify(name, constraint.params);
+
+        if (validator === regex) {
+          regex.prepare?.(constraint.params);
+        }
       } catch (e) {
         if (e instanceof Error) {
           throw new PathKitError(
-            `${e.message}.\n Route: ${route}`,
+            `${e.message.endsWith('.') ? e.message : `${e.message}.`}\n Route: ${route}`,
             e instanceof PathKitError ? e.code : 'invalid-constraint',
             name,
           );

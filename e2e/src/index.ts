@@ -4,6 +4,7 @@ import {
   createConstraint,
   registerConstraint,
   resetConstraints,
+  validateRoute,
   PathKitError,
   type CompileParams,
   type DecodeParam,
@@ -548,6 +549,21 @@ assertEqual(
   compile('/{my-name}')({ 'my-name': 'v' }),
   '/v',
   'compile() should still build a route whose param name is not a JavaScript identifier',
+);
+
+assertThrows(
+  () => {
+    validateRoute('/u/{id:regex([)}');
+  },
+  'Invalid regular expression: /^(?:[)$/: Unterminated character class.\n Route: /u/{id:regex([)}',
+  'validateRoute() should reject a regex() pattern that does not compile',
+);
+assertThrows(
+  () => {
+    validateRoute('/u/{id:range(a,b)}');
+  },
+  "[Constraint] Constraint 'range' declared for 'id' expects numeric parameters. Received: 'a', 'b'.\n Route: /u/{id:range(a,b)}",
+  'validateRoute() should end a built-in message with a single period',
 );
 
 const upperCase: DecodeParam = (value) => value.toUpperCase();

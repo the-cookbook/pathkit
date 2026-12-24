@@ -1,5 +1,25 @@
 import validateRoute from './validate-route';
 import { createConstraint, registerConstraint, unregisterConstraint } from './constraints/registry';
+import regex from './constraints/regex';
+import { PathKitError } from './errors';
+import type { ConstraintOptions } from './contracts';
+
+const expectInvalidConstraint = (
+  route: string,
+  message: string,
+  options?: ConstraintOptions,
+): void => {
+  try {
+    validateRoute(route, options);
+  } catch (error) {
+    expect(error).toBeInstanceOf(PathKitError);
+    expect(error).toMatchObject({ code: 'invalid-constraint', param: 'id', message });
+
+    return;
+  }
+
+  expect.unreachable(`validateRoute('${route}') should throw`);
+};
 
 describe('validate-route', () => {
   afterEach(() => {
@@ -213,6 +233,86 @@ describe('validate-route', () => {
       } catch (error) {
         expect(error).toBe('Invalid thrown value');
       }
+    });
+  });
+
+  describe('regex patterns', () => {
+    it('should reject a pattern that is not a valid regular expression', () => {
+      expectInvalidConstraint(
+        '/u/{id:regex([)}',
+        'Invalid regular expression: /^(?:[)$/: Unterminated character class.\n Route: /u/{id:regex([)}',
+      );
+      expectInvalidConstraint(
+        '/u/{id:regex(*)}',
+        'Invalid regular expression: /^(?:*)$/: Nothing to repeat.\n Route: /u/{id:regex(*)}',
+      );
+      expectInvalidConstraint(
+        '/u/{id:int:regex([z-a])}',
+        'Invalid regular expression: /^(?:[z-a])$/: Range out of order in character class.\n Route: /u/{id:int:regex([z-a])}',
+      );
+    });
+
+    it('should accept valid patterns', () => {
+      for (const route of [
+        '/u/{id:regex([a-z-]+)}',
+        '/u/{id:regex(^\\d+$)}',
+        '/u/{id:regex((a|b)+)}',
+        '/u/{id:regex(\\d{4})}',
+      ]) {
+        expect(() => {
+          validateRoute(route);
+        }).not.toThrow();
+      }
+    });
+
+    it('should accept every built-in constraint with valid params', () => {
+      for (const route of [
+        '/u/{id:int}',
+        '/u/{id:decimal}',
+        '/u/{id:uuid}',
+        '/u/{id:hex}',
+        '/u/{id:min(1)}',
+        '/u/{id:max(1)}',
+        '/u/{id:range(1,2)}',
+        '/u/{id:minlength(1)}',
+        '/u/{id:maxlength(1)}',
+        '/u/{id:length(1)}',
+        '/u/{id:list(a|b)}',
+        '/u/{id:regex(a)}',
+      ]) {
+        expect(() => {
+          validateRoute(route);
+        }).not.toThrow();
+      }
+    });
+
+    it('should check the regex constraint under another scoped name', () => {
+      expectInvalidConstraint(
+        '/u/{id:re([)}',
+        'Invalid regular expression: /^(?:[)$/: Unterminated character class.\n Route: /u/{id:re([)}',
+        { constraints: { re: regex } },
+      );
+    });
+
+    it('should not compile the pattern of a scoped constraint that replaces regex', () => {
+      const lenient = createConstraint({
+        parse: () => undefined,
+        verify: () => undefined,
+        toRegExp: () => '.+',
+      });
+
+      expect(() => {
+        validateRoute('/u/{id:regex([)}', { constraints: { regex: lenient } });
+      }).not.toThrow();
+    });
+  });
+
+  describe('messages', () => {
+    it('should end a built-in message with a single period before the route', () => {
+      expectInvalidConstraint(
+        '/u/{id:range(a,b)}',
+        "[Constraint] Constraint 'range' declared for 'id' expects numeric parameters. Received: 'a', 'b'.\n Route: /u/{id:range(a,b)}",
+      );
     });
   });
 
