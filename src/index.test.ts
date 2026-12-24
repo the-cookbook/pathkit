@@ -9,7 +9,11 @@ import type {
   EncodeOptions as SourceEncodeOptions,
   EncodeParam as SourceEncodeParam,
 } from './compile';
-import type { MatchOptions as SourceMatchOptions } from './match';
+import type {
+  DecodeParam as SourceDecodeParam,
+  MatchOptions as SourceMatchOptions,
+  WildcardFormat as SourceWildcardFormat,
+} from './match';
 import { PathKitError as SourcePathKitError, type PathKitErrorCode as SourceCode } from './errors';
 
 import type {
@@ -18,6 +22,7 @@ import type {
   ConstraintMap,
   ConstraintOptions,
   ConstraintValidation,
+  DecodeParam,
   EncodeOptions,
   EncodeParam,
   LiteralSegment,
@@ -28,6 +33,7 @@ import type {
   RouteSegment,
   Token,
   TokenType,
+  WildcardFormat,
 } from './index';
 
 describe('index', () => {
@@ -41,6 +47,11 @@ describe('index', () => {
     expectTypeOf<EncodeParam>().toEqualTypeOf<SourceEncodeParam>();
     expectTypeOf<ConstraintMap>().toEqualTypeOf<contracts.ConstraintMap>();
     expectTypeOf<ConstraintOptions>().toEqualTypeOf<contracts.ConstraintOptions>();
+  });
+
+  it('should export the decode and wildcard format types', () => {
+    expectTypeOf<DecodeParam>().toEqualTypeOf<SourceDecodeParam>();
+    expectTypeOf<WildcardFormat>().toEqualTypeOf<SourceWildcardFormat>();
   });
 
   it('should keep CompileOptions and MatchOptions free of the new options', () => {

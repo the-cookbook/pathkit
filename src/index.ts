@@ -18,7 +18,13 @@ export {
   type EncodeOptions,
   type EncodeParam,
 } from './compile';
-export { default as match, type MatchOptions, type MatchResult } from './match';
+export {
+  default as match,
+  type DecodeParam,
+  type MatchOptions,
+  type MatchResult,
+  type WildcardFormat,
+} from './match';
 export type { InferCompileParams, InferMatchParams, RouteParam, RouteParams } from './route-params';
 export { default as tokenize } from './tokenize';
 export { default as validateRoute } from './validate-route';

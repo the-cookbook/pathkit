@@ -6,7 +6,9 @@ import {
   resetConstraints,
   PathKitError,
   type CompileParams,
+  type DecodeParam,
   type InferCompileParams,
+  type WildcardFormat,
 } from '@cookbook/pathkit';
 
 const assertThrows = (callback: () => void, expectedMessage: string, message: string): void => {
@@ -546,6 +548,15 @@ assertEqual(
   compile('/{my-name}')({ 'my-name': 'v' }),
   '/v',
   'compile() should still build a route whose param name is not a JavaScript identifier',
+);
+
+const upperCase: DecodeParam = (value) => value.toUpperCase();
+const wildcardFormat: WildcardFormat = 'array';
+
+assertEqual(
+  match('/files/{*path}', { decode: upperCase, wildcardFormat })('/files/a/b'),
+  { match: true, path: '/files/a/b', params: { path: ['A', 'B'] } },
+  'DecodeParam and WildcardFormat should type match() options from the package root',
 );
 
 // v2: errors are named PathKitError.
