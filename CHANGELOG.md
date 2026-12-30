@@ -1,5 +1,16 @@
 # @cookbook/pathkit
 
+## 2.1.0
+
+### Minor Changes
+
+- d8a5c7a: The `DecodeParam` and `WildcardFormat` types can be imported from `@cookbook/pathkit`. Before, only `@cookbook/pathkit/match` exported them.
+
+### Patch Changes
+
+- 9b1c46d: `match()` throws a `PathKitError` with code `invalid-pattern` for a param name that is not a JavaScript identifier, such as `{my-name}`. It threw a `SyntaxError` from the regex engine before. A name with `>` in it, such as `{a>x}`, now throws too: its text went into the regex, so such a route never set the param and matched the wrong paths. `compile()` and `validateRoute()` still accept these names.
+- 88a5a26: `validateRoute()` throws a `PathKitError` with code `invalid-constraint` for a `regex()` pattern that is not a valid regular expression, such as `{id:regex([)}`. It accepted such routes before, though `match()` throws on them and `compile()` throws once the param is given. `compile()` and `match()` are unchanged. A wrapped message that already ends with a period, from a built-in or a custom constraint, no longer gets a second one before the route.
+
 ## 2.0.2
 
 ### Patch Changes
